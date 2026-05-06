@@ -10,9 +10,10 @@ export default function NewEventPage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [requiredTierId, setRequiredTierId] = useState("");
+  const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+  const [location, setLocation] = useState("");
+  const [ticketUrl, setTicketUrl] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,9 +26,10 @@ export default function NewEventPage() {
       body: JSON.stringify({
         title,
         description,
-        date: new Date(date).toISOString(),
-        image_url: imageUrl,
-        required_tier_id: requiredTierId,
+        starts_at: new Date(startsAt).toISOString(),
+        ends_at: endsAt ? new Date(endsAt).toISOString() : undefined,
+        location: location || undefined,
+        ticket_url: ticketUrl || undefined,
       }),
     });
     router.push("/admin/events");
@@ -41,25 +43,32 @@ export default function NewEventPage() {
       <h1 className="text-2xl font-bold mb-6">Nuevo Evento</h1>
       <form onSubmit={handleSubmit} className="bg-[var(--paper)] p-6 rounded-xl border border-[var(--border)] max-w-lg flex flex-col gap-4">
         <div>
-          <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">Título</label>
+          <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">Título *</label>
           <input type="text" className={inputClass} value={title} onChange={e => setTitle(e.target.value)} required />
         </div>
         <div>
           <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">Descripción</label>
           <textarea className={inputClass} value={description} onChange={e => setDescription(e.target.value)} />
         </div>
-        <div>
-          <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">Fecha y Hora</label>
-          <input type="datetime-local" className={inputClass} value={date} onChange={e => setDate(e.target.value)} required />
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">Inicio *</label>
+            <input type="datetime-local" className={inputClass} value={startsAt} onChange={e => setStartsAt(e.target.value)} required />
+          </div>
+          <div>
+            <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">Fin (opcional)</label>
+            <input type="datetime-local" className={inputClass} value={endsAt} onChange={e => setEndsAt(e.target.value)} />
+          </div>
         </div>
         <div>
-          <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">ID Nivel Requerido (UUID, opcional)</label>
-          <input type="text" className={`${inputClass} text-xs font-mono`} value={requiredTierId} onChange={e => setRequiredTierId(e.target.value)} />
+          <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">Ubicación</label>
+          <input type="text" className={inputClass} value={location} onChange={e => setLocation(e.target.value)} placeholder="Snailey Walker (default)" />
         </div>
         <div>
-          <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">URL de Imagen</label>
-          <input type="text" className={inputClass} value={imageUrl} onChange={e => setImageUrl(e.target.value)} />
+          <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">URL de Tickets (opcional)</label>
+          <input type="url" className={inputClass} value={ticketUrl} onChange={e => setTicketUrl(e.target.value)} placeholder="https://..." />
         </div>
+        <p className="text-xs text-[var(--text-muted)]">El evento se creará como borrador. Publicalo desde la lista de eventos.</p>
         <button type="submit" className="mt-2 bg-[var(--brand)] text-black font-semibold p-2.5 rounded-lg hover:bg-[var(--brand-light)] transition-colors">Guardar Evento</button>
       </form>
     </div>

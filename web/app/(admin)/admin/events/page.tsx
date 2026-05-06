@@ -35,19 +35,27 @@ export default async function EventsPage() {
             <tr>
               <th className="p-4 text-xs font-semibold uppercase tracking-wider">Fecha</th>
               <th className="p-4 text-xs font-semibold uppercase tracking-wider">Título</th>
-              <th className="p-4 text-xs font-semibold uppercase tracking-wider">Nivel Requerido</th>
+              <th className="p-4 text-xs font-semibold uppercase tracking-wider">Ubicación</th>
+              <th className="p-4 text-xs font-semibold uppercase tracking-wider">Estado</th>
             </tr>
           </thead>
           <tbody>
             {events.map((e: any) => (
               <tr key={e.id} className="border-t border-[var(--border)] hover:bg-[var(--paper-hover)] transition-colors">
-                <td className="p-4 text-sm">{new Date(e.date).toLocaleString()}</td>
+                <td className="p-4 text-sm">{new Date(e.starts_at).toLocaleString()}</td>
                 <td className="p-4 font-medium">{e.title}</td>
-                <td className="p-4 text-xs font-mono text-[var(--text-muted)]">{e.required_tier_id || 'Todos'}</td>
+                <td className="p-4 text-sm text-[var(--text-muted)]">{e.location || 'Snailey Walker'}</td>
+                <td className="p-4">
+                  {e.is_published ? (
+                    <span className="text-xs px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-medium">Publicado</span>
+                  ) : (
+                    <span className="text-xs px-2 py-1 rounded-full bg-amber-500/20 text-amber-400 font-medium">Borrador</span>
+                  )}
+                </td>
               </tr>
             ))}
             {events.length === 0 && (
-              <tr><td colSpan={3} className="p-8 text-center text-[var(--text-muted)]">No hay eventos creados.</td></tr>
+              <tr><td colSpan={4} className="p-8 text-center text-[var(--text-muted)]">No hay eventos creados.</td></tr>
             )}
           </tbody>
         </table>

@@ -190,6 +190,7 @@
 | TD-219 | Flutter L10n: strings hardcodeados en widgets, no usan `AppLocalizations.of(context)` | BAJA | Histórico + audit |
 | TD-220 | Revisar trimestralmente vulnerabilidades en Firebase Admin SDK Go v4.15.0 y deps GCP pinneadas | BAJA | Mantenimiento |
 | TD-221 | Revisar `apple-app-site-association` y `assetlinks.json` con valores reales (placeholders Apple Team ID + Android SHA-256) | BAJA | BLOCKERs 1-2 |
+| TD-222 | Refresh token flow sin tests automatizados. Verificado E2E con curl pero sin cobertura en CI. `Refresh()` handler, detección de reuso, y rotación concurrente pueden romperse sin que tests existentes lo detecten. Solución correcta: incluir en migración a testcontainers-go (TD-209) con prioridad alta dentro de ese scope. Riesgo: kickeo de usuarios legítimos por bugs no detectados en producción | MEDIA-ALTA | P1.2 | Depende de TD-209 |
 
 ---
 

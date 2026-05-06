@@ -1,12 +1,12 @@
 # Snailey Walker — Agent State
 
 ## Current Phase
-Phase B1a complete — Backend customers module + coupons bugfix.
-Phase B1b pending — Frontend customers pages.
+Phase B1 complete — Backend customers module + security audit + frontend customers pages + UTF-8/nulls/breadcrumb fixes.
+Next: Backend audit / Cupones frontend / Mesas.
 
 ## Last Successful Build
-- Backend: ✅ `go build ./...` clean, `go test ./internal/customers/...` 5/5 pass
-- Docker backend-api: ✅ rebuilt + deployed
+- Backend: ✅ `go build ./...` clean, `go test ./...` all pass (auth, checkins, customers, notifications, tiers)
+- Docker: ✅ backend-api + web rebuilt + deployed
 - Date: 2026-05-06
 
 ## Files Touched This Session
@@ -93,9 +93,7 @@ Phase B1b pending — Frontend customers pages.
 - `backend/cmd/genhash/main.go` — utilidad temporal para generar hashes bcrypt. Se puede eliminar cuando no se necesite más.
 - Tiers seeding no se ejecuta automáticamente. El binario `seed` no está incluido en el Dockerfile del backend. Considerar agregar un step de seed al entrypoint o al Makefile.
 - **[2026-05-06] [PRIORIDAD MEDIA] Módulo internal/admins/ no existe en backend.** Spec §8.2 define pantalla "Administradores (superadmin only)" para CRUD de cuentas admin. Mientras no exista, la gestión de admins se hace vía SQL crudo o seed. Implementar antes de incorporar staff adicional al sistema. Cuando se implemente, todas las rutas deben usar RequireSuperAdmin.
-- ~~**[2026-05-06] [RESUELTO] Go sql.NullString serializa como {"String":"...","Valid":true} en JSON.**~~ Fix: paquete `internal/nulls` con MarshalJSON custom + sqlc overrides.
-- ~~**[2026-05-06] [RESUELTO] Encoding UTF-8 en nombres con acentos.**~~ Fix: Content-Type con charset=utf-8 + datos DB corregidos.
-- ~~**[2026-05-06] [RESUELTO] Breadcrumb muestra UUID para customer detail.**~~ Fix: regex de UUID en layout.tsx muestra "Detalle".
+
 
 ## Open BLOCKERs
 - None

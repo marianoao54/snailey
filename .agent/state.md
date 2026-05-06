@@ -25,7 +25,8 @@
 - ✅ Audit completo del backend ejecutado y reportado
 - ✅ P1.1: JWT private key persistente (commit `0c1a232`)
 - ✅ P1.2: `POST /v1/auth/refresh` real con rotación y detección de reuso
-- ⏳ Resolver 4 "Dudas del Spec" identificadas en audit
+- ✅ P1.3: Events schema completo (spec §4) + `GET /v1/events/:id` (TD-003 + TD-006 + Q2)
+- ⏳ Resolver 3 "Dudas del Spec" restantes (Q1, Q3, Q4)
 
 **Strategic context:** sin presión de tiempo. Trabajamos metódicamente, un item del audit por turno, con verificación entre cada uno.
 
@@ -128,6 +129,7 @@
 
 - **[2026-05-06]** Audit READ-ONLY completo del backend ejecutado. Hallazgos categorizados en P1 (crítico, ~7 turnos), P2 (importante, ~12 turnos), P3 (post-MVP, ~20 turnos). Decisión estratégica: trabajar metódicamente, un item por turno con verificación entre cada uno, sin apuro de tiempo.
 - **[2026-05-06]** State files consolidados por Mariano. Existían 3 archivos `state.md` con info parcial cada uno (raíz, .agent/, web/.agent/). Consolidados en `.agent/state.md` único. Regla agregada a CLAUDE.md §7: el único state.md es `.agent/state.md` en raíz, no crear copias.
+- **[2026-05-06]** **P1.3 RESUELTO: Events schema completo + customer endpoints.** (1) Migration `008_events_schema_complete.sql`: rename `date`→`starts_at`, `image_url`→`hero_image_url`, add 7 columnas (is_published, ends_at, location, ticket_url, send_24h/3h_notification, custom_notification_message), drop `required_tier_id`. (2) Queries: GetPublishedEvents, GetPublishedEventByID, UpdateEvent con `sqlc.narg` para partial updates. (3) Handler separado customer/admin: customer solo ve published (404 para unpublished), admin ve todo. (4) Ruta `GET /v1/events/{id}` registrada en public routes. (5) Web frontend actualizado: events list muestra starts_at + is_published badge, form de creación con starts_at/ends_at/location/ticket_url. **TD-003, TD-006, Q2 resueltos.**
 
 ---
 
@@ -139,10 +141,10 @@
 |---|---|---|---|---|
 | TD-001 | ~~`POST /v1/auth/refresh` es stub~~ | ✅ RESUELTO | Audit | P1.2: implementación completa con rotación |
 | TD-002 | ~~Refresh tokens no se almacenan hashed ni se rotan~~ | ✅ RESUELTO | Audit + spec §10 | P1.2: SHA-256 hash + rotation + reuse detection |
-| TD-003 | Eventos: tabla diverge del spec §4 — faltan 6 columnas (`hero_image_url`, `is_published`, `send_24h_notification`, `send_3h_notification`, `custom_notification_message`, separar `starts_at`/`ends_at`/`location`/`ticket_url`) | ALTA | Audit | Bloqueante para flujo eventos→push |
+| TD-003 | ~~Eventos: tabla diverge del spec §4~~ | ✅ RESUELTO | Audit | P1.3: migration 008 alineó schema completo |
 | TD-004 | `POST /events/:id/publish` no existe; al publicar evento no se crean `notification_jobs` | ALTA | Audit | Core del flujo de eventos |
 | TD-005 | `PATCH /v1/me` no existe (customer profile edit) | ALTA | Audit | App móvil necesita edit de profile |
-| TD-006 | `GET /v1/events/:id` ruta no registrada (query existe) | ALTA | Audit | App no puede mostrar detalle de evento |
+| TD-006 | ~~`GET /v1/events/:id` ruta no registrada~~ | ✅ RESUELTO | Audit | P1.3: registrada en public + admin routes |
 | TD-007 | Notification templates hardcoded en Go, no usan settings | ALTA | Audit + spec §6.3 | Admin no puede personalizar mensajes |
 | TD-008 | Birthday coupon validity hardcoded 15 días en worker | ALTA | Audit | Spec dice leer `birthday_coupon_validity_days` de settings |
 
@@ -201,7 +203,7 @@ Detectadas durante audit del 2026-05-06. Ítems que **están en el código pero 
 | # | Item | Status | Nota |
 |---|---|---|---|
 | Q1 | Tabla `benefit_claims` — existe en `003_events_tables.sql` y se usa activamente, pero no está en spec §4 | ⏳ Pendiente decidir | ¿Es parte del modelo oficial o agregado ad-hoc? ¿Mantener o refactorizar? |
-| Q2 | Columna `required_tier_id` en events — no incluida en spec §4 | ⏳ Pendiente decidir | Mariano pidió ocultarla en B1c. ¿Eliminarla del schema o solo de UI? |
+| Q2 | ~~Columna `required_tier_id` en events — no incluida en spec §4~~ | ✅ Resuelto | Eliminada del schema en migration 008. Eventos no tienen gating por tier en MVP. Si en futuro se necesita, se agrega como nueva migration. |
 | Q3 | Módulo `scanner` — no en spec §5, escaneo de QR de customer paralelo al coupon validate flow §6.5 | ⏳ Pendiente decidir | ¿Coexisten o el scanner reemplaza al coupon validate? |
 | Q4 | `coupon_issued` job type creado por handler pero no procesado por worker — falla silenciosamente | ⚠️ Bug confirmado | Al emitir cupón de cumple/manual, probable que NO se mande push. Verificar y arreglar |
 

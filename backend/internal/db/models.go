@@ -80,14 +80,20 @@ type Customer struct {
 }
 
 type Event struct {
-	ID             uuid.UUID        `json:"id"`
-	Title          string           `json:"title"`
-	Description    nulls.NullString `json:"description"`
-	Date           time.Time        `json:"date"`
-	ImageUrl       nulls.NullString `json:"image_url"`
-	RequiredTierID nulls.NullUUID   `json:"required_tier_id"`
-	CreatedAt      time.Time        `json:"created_at"`
-	UpdatedAt      time.Time        `json:"updated_at"`
+	ID                        uuid.UUID        `json:"id"`
+	Title                     string           `json:"title"`
+	Description               nulls.NullString `json:"description"`
+	StartsAt                  time.Time        `json:"starts_at"`
+	HeroImageUrl              nulls.NullString `json:"hero_image_url"`
+	CreatedAt                 time.Time        `json:"created_at"`
+	UpdatedAt                 time.Time        `json:"updated_at"`
+	IsPublished               bool             `json:"is_published"`
+	EndsAt                    nulls.NullTime   `json:"ends_at"`
+	Location                  string           `json:"location"`
+	TicketUrl                 nulls.NullString `json:"ticket_url"`
+	Send24hNotification       bool             `json:"send_24h_notification"`
+	Send3hNotification        bool             `json:"send_3h_notification"`
+	CustomNotificationMessage nulls.NullString `json:"custom_notification_message"`
 }
 
 type NotificationJob struct {

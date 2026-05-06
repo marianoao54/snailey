@@ -1,28 +1,44 @@
 -- name: CreateEvent :one
 INSERT INTO events (
-    id, title, description, date, image_url, required_tier_id
+    id, title, description, hero_image_url, starts_at, ends_at,
+    location, ticket_url, is_published,
+    send_24h_notification, send_3h_notification, custom_notification_message
 ) VALUES (
-    $1, $2, $3, $4, $5, $6
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
 )
 RETURNING *;
 
+-- name: GetEventByID :one
+SELECT * FROM events WHERE id = $1;
+
+-- name: GetPublishedEventByID :one
+SELECT * FROM events
+WHERE id = $1 AND is_published = true;
+
 -- name: GetAllEvents :many
 SELECT * FROM events
-ORDER BY date ASC;
+ORDER BY starts_at DESC;
 
--- name: GetEventByID :one
+-- name: GetPublishedEvents :many
 SELECT * FROM events
-WHERE id = $1;
+WHERE is_published = true AND starts_at > now() - interval '24 hours'
+ORDER BY starts_at ASC;
 
 -- name: UpdateEvent :one
 UPDATE events
-SET title = COALESCE($2, title),
-    description = COALESCE($3, description),
-    date = COALESCE($4, date),
-    image_url = COALESCE($5, image_url),
-    required_tier_id = COALESCE($6, required_tier_id),
+SET title = COALESCE(sqlc.narg('title'), title),
+    description = COALESCE(sqlc.narg('description'), description),
+    hero_image_url = COALESCE(sqlc.narg('hero_image_url'), hero_image_url),
+    starts_at = COALESCE(sqlc.narg('starts_at'), starts_at),
+    ends_at = COALESCE(sqlc.narg('ends_at'), ends_at),
+    location = COALESCE(sqlc.narg('location'), location),
+    ticket_url = COALESCE(sqlc.narg('ticket_url'), ticket_url),
+    is_published = COALESCE(sqlc.narg('is_published'), is_published),
+    send_24h_notification = COALESCE(sqlc.narg('send_24h_notification'), send_24h_notification),
+    send_3h_notification = COALESCE(sqlc.narg('send_3h_notification'), send_3h_notification),
+    custom_notification_message = COALESCE(sqlc.narg('custom_notification_message'), custom_notification_message),
     updated_at = now()
-WHERE id = $1
+WHERE id = @id
 RETURNING *;
 
 -- name: DeleteEvent :exec

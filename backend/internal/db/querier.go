@@ -53,6 +53,8 @@ type Querier interface {
 	GetEventByID(ctx context.Context, id uuid.UUID) (Event, error)
 	GetLatestOTP(ctx context.Context, arg GetLatestOTPParams) (OtpCode, error)
 	GetPendingNotificationJobs(ctx context.Context, arg GetPendingNotificationJobsParams) ([]GetPendingNotificationJobsRow, error)
+	GetPublishedEventByID(ctx context.Context, id uuid.UUID) (Event, error)
+	GetPublishedEvents(ctx context.Context) ([]Event, error)
 	GetRefreshTokenByHashIncludingRevoked(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetSetting(ctx context.Context, key string) (Setting, error)
 	GetTableByID(ctx context.Context, id uuid.UUID) (Table, error)

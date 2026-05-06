@@ -174,7 +174,8 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 func toResponse(row db.<Feature>) Response {
 	return Response{
 		ID: row.ID,
-		// ... map fields
+		// ... map fields, applying any sql.NullString unwrapping at this layer
+		// so the JSON output is clean (string|null, not {String, Valid})
 		CreatedAt: row.CreatedAt,
 		UpdatedAt: row.UpdatedAt,
 	}

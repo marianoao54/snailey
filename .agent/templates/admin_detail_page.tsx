@@ -1,40 +1,56 @@
 /**
- * Admin detail/edit page template — Next.js 14 App Router.
+ * Admin detail / create / edit page template — Next.js 14 App Router.
  *
  * TEMPLATE USAGE:
- *   1. Copy to: web/app/(admin)/admin/<feature>/[id]/page.tsx
- *      (and a sibling new/page.tsx that uses the same form with no initial data)
- *   2. Replace <Feature> / <feature> placeholders globally
+ *   1. Copy to BOTH:
+ *      - web/app/(admin)/admin/<features>/new/page.tsx (uses isNew=true)
+ *      - web/app/(admin)/admin/<features>/[id]/page.tsx (uses isNew=false)
+ *      Or share via a single component that branches on params.id === 'new'
+ *   2. Replace <Feature> / <feature> / <features> placeholders globally
  *   3. Adjust the zod schema fields and form fields to match the entity
- *   4. The schema is co-located so the same one is used for create + update
+ *   4. The schema is the single source of truth for create + update + API typing
  *
- * Conventions:
- *   - One zod schema, exported, reused for client validation AND API client typing
+ * Conventions (Snailey Walker specific):
+ *   - 'use client' because of forms with state
+ *   - One zod schema, exported, reused for create + update + API client typing
  *   - react-hook-form + zodResolver
  *   - Optimistic update on save (TanStack Query mutation)
  *   - Confirm dialog on delete (shadcn AlertDialog)
  *   - Success/error toasts via sonner
+ *   - Spanish strings hardcoded
+ *   - On 409 (duplicate phone/email), show inline error on the conflicting field
  */
 'use client';
 
 import { useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
 } from '@/components/ui/form';
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { PageHeader } from '@/components/admin/page-header';
@@ -42,23 +58,25 @@ import { <feature>Api } from '@/lib/api/<feature>';
 
 // --- Schema (single source of truth) ---
 export const <feature>FormSchema = z.object({
-  name: z.string().min(1, 'requerido').max(120),
+  name: z.string().min(1, 'Requerido').max(120, 'Máximo 120 caracteres'),
   description: z.string().max(2000).optional().or(z.literal('')),
   // ... add fields per entity
 });
 export type <Feature>FormValues = z.infer<typeof <feature>FormSchema>;
 
 export default function <Feature>DetailPage() {
-  const t = useTranslations('admin.<feature>');
   const router = useRouter();
-  const params = useParams<{ id: string }>();
-  const isNew = params.id === 'new';
+  const params = useParams<{ id?: string }>();
+  const { data: session } = useSession();
+  const isNew = !params?.id || params.id === 'new';
   const qc = useQueryClient();
 
+  const accessToken = session?.accessToken as string | undefined;
+
   const fetchQuery = useQuery({
-    queryKey: ['<feature>', params.id],
-    queryFn: () => <feature>Api.get(params.id),
-    enabled: !isNew,
+    queryKey: ['<feature>', params?.id],
+    queryFn: () => <feature>Api.get(accessToken!, params!.id!),
+    enabled: !isNew && !!accessToken,
   });
 
   const form = useForm<<Feature>FormValues>({
@@ -77,32 +95,54 @@ export default function <Feature>DetailPage() {
 
   const saveMutation = useMutation({
     mutationFn: (values: <Feature>FormValues) =>
-      isNew ? <feature>Api.create(values) : <feature>Api.update(params.id, values),
+      isNew
+        ? <feature>Api.create(accessToken!, values)
+        : <feature>Api.update(accessToken!, params!.id!, values),
     onSuccess: (data) => {
-      qc.invalidateQueries({ queryKey: ['<feature>'] });
-      toast.success(t(isNew ? 'createSuccess' : 'updateSuccess'));
-      if (isNew) router.replace(`/admin/<feature>/${data.id}`);
+      qc.invalidateQueries({ queryKey: ['<features>'] });
+      toast.success(isNew ? '<Feature> creado' : 'Cambios guardados');
+      if (isNew) {
+        router.replace(`/admin/<features>/${data.id}`);
+      }
     },
-    onError: (err) => toast.error((err as Error).message ?? t('saveError')),
+    onError: (err: any) => {
+      // Handle 409 Conflict (e.g., duplicate phone/email) with inline field error
+      if (err?.status === 409 && err?.field) {
+        form.setError(err.field, { type: 'manual', message: err.message });
+      } else {
+        toast.error(err?.message ?? 'No se pudo guardar. Reintentá.');
+      }
+    },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => <feature>Api.delete(params.id),
+    mutationFn: () => <feature>Api.delete(accessToken!, params!.id!),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['<feature>'] });
-      toast.success(t('deleteSuccess'));
-      router.replace('/admin/<feature>');
+      qc.invalidateQueries({ queryKey: ['<features>'] });
+      toast.success('<Feature> eliminado');
+      router.replace('/admin/<features>');
     },
-    onError: (err) => toast.error((err as Error).message ?? t('deleteError')),
+    onError: (err: any) =>
+      toast.error(err?.message ?? 'No se pudo eliminar.'),
   });
 
-  if (!isNew && fetchQuery.isLoading) return null;
+  if (!isNew && fetchQuery.isLoading) {
+    return <div className="text-muted-foreground">Cargando...</div>;
+  }
+
+  if (!accessToken) {
+    return null; // Session loading or unauthenticated; layout handles redirect.
+  }
 
   return (
     <div className="space-y-6 max-w-2xl">
       <PageHeader
-        title={isNew ? t('createTitle') : t('editTitle')}
-        description={isNew ? t('createDescription') : t('editDescription')}
+        title={isNew ? 'Crear <feature>' : 'Editar <feature>'}
+        description={
+          isNew
+            ? 'Completá los campos para registrar un nuevo <feature>.'
+            : 'Modificá los datos del <feature>.'
+        }
       />
 
       <Form {...form}>
@@ -115,8 +155,10 @@ export default function <Feature>DetailPage() {
             name="name"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t('field.name')}</FormLabel>
-                <FormControl><Input {...field} /></FormControl>
+                <FormLabel>Nombre</FormLabel>
+                <FormControl>
+                  <Input {...field} />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}
@@ -127,32 +169,47 @@ export default function <Feature>DetailPage() {
             name="description"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t('field.description')}</FormLabel>
-                <FormControl><Textarea rows={5} {...field} /></FormControl>
+                <FormLabel>Descripción</FormLabel>
+                <FormControl>
+                  <Textarea rows={5} {...field} />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}
           />
 
           <div className="flex items-center justify-between pt-4">
-            <Button type="submit" disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? t('saving') : t('save')}
-            </Button>
+            <div className="flex gap-3">
+              <Button type="submit" disabled={saveMutation.isPending}>
+                {saveMutation.isPending ? 'Guardando...' : 'Guardar'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => router.back()}
+              >
+                Cancelar
+              </Button>
+            </div>
 
             {!isNew && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button type="button" variant="destructive">{t('delete')}</Button>
+                  <Button type="button" variant="destructive">
+                    Eliminar
+                  </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>{t('deleteConfirmTitle')}</AlertDialogTitle>
-                    <AlertDialogDescription>{t('deleteConfirmDescription')}</AlertDialogDescription>
+                    <AlertDialogTitle>¿Eliminar <feature>?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Esta acción no se puede deshacer.
+                    </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
                     <AlertDialogAction onClick={() => deleteMutation.mutate()}>
-                      {t('confirmDelete')}
+                      Eliminar
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>

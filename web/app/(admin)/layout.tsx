@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { ChevronRight } from "lucide-react";
+import { Toaster } from "sonner";
 
 const breadcrumbLabels: Record<string, string> = {
   dashboard: "Dashboard",
@@ -77,6 +78,7 @@ export default function AdminLayout({
         <main className="flex-1 px-6 py-6 md:px-8 md:py-8 max-w-7xl w-full">
           {children}
         </main>
+        <Toaster theme="dark" position="top-right" richColors />
       </div>
     </div>
   );

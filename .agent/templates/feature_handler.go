@@ -4,7 +4,7 @@
 //   1. Copy to backend/internal/<feature>/handler.go
 //   2. Replace <Feature> (PascalCase) and <feature> (lowercase) globally
 //   3. Adjust request/response structs to match types.go
-//   4. Wire into cmd/api/main.go via NewHandler(svc).Routes()
+//   4. Wire into cmd/api/main.go via NewHandler(svc).RegisterRoutes() / RegisterAdminRoutes()
 //
 // Conventions enforced:
 //   - All public methods take ctx via r.Context()
@@ -12,10 +12,12 @@
 //   - JSON encoding via render.JSON (chi/render)
 //   - Validation via go-playground/validator on request structs
 //   - Pagination via cursor (opaque string), not offset
+//   - Admin routes registered separately so middleware can be applied at parent route
 package <feature>
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -40,18 +42,22 @@ func NewHandler(svc *Service) *Handler {
 	}
 }
 
-// Routes returns a sub-router mounted by the parent.
-//
-// Mounted at /v1/<feature> for customer-facing routes,
-// or /v1/admin/<feature> for admin routes (use AdminRoutes).
-func (h *Handler) Routes() chi.Router {
-	r := chi.NewRouter()
+// RegisterRoutes mounts customer-facing routes (no admin auth required).
+// Mount at /v1/<features> in cmd/api/main.go.
+func (h *Handler) RegisterRoutes(r chi.Router) {
+	// Customer-facing routes go here. For admin-only entities, leave empty
+	// and use only RegisterAdminRoutes below.
+}
+
+// RegisterAdminRoutes mounts admin-only routes.
+// Mount at /v1/admin/<features> in cmd/api/main.go INSIDE the admin auth group.
+// Do NOT apply middleware here — it must be applied by the parent route in main.go.
+func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Get("/", h.list)
 	r.Post("/", h.create)
 	r.Get("/{id}", h.get)
 	r.Patch("/{id}", h.update)
 	r.Delete("/{id}", h.delete)
-	return r
 }
 
 // ---- Handlers ----
@@ -60,6 +66,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := ListQuery{
 		Cursor: r.URL.Query().Get("cursor"),
 		Limit:  parseLimit(r.URL.Query().Get("limit"), 20, 100),
+		Search: r.URL.Query().Get("search"),
+		Filter: r.URL.Query().Get("filter"),
 	}
 	res, err := h.svc.List(r.Context(), q)
 	if err != nil {

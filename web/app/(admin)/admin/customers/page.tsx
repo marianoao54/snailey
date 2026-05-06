@@ -1,14 +1,55 @@
-import { Construction } from "lucide-react";
+import { getServerSession } from "next-auth";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Plus } from "lucide-react";
+import { authOptions } from "@/lib/auth";
+import { CustomersList } from "./_components/customers-list";
 
-export default function CustomersPage() {
+async function getCustomers(token: string) {
+  const apiUrl = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+  const res = await fetch(`${apiUrl}/v1/admin/customers`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data ?? [];
+}
+
+async function getTiers(token: string) {
+  const apiUrl = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+  const res = await fetch(`${apiUrl}/v1/admin/tiers`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data ?? [];
+}
+
+export default async function CustomersPage() {
+  const session: any = await getServerSession(authOptions);
+  if (!session) redirect("/login");
+
+  const [customers, tiers] = await Promise.all([
+    getCustomers(session.accessToken),
+    getTiers(session.accessToken),
+  ]);
+
   return (
     <div className="text-white">
-      <h1 className="text-2xl font-bold mb-6">Clientes</h1>
-      <div className="bg-[var(--paper)] rounded-xl border border-[var(--border)] p-12 text-center">
-        <Construction size={48} className="mx-auto text-[var(--brand)] mb-4" />
-        <h2 className="text-lg font-semibold mb-2">En construcción</h2>
-        <p className="text-[var(--text-muted)] text-sm">Esta pantalla se implementará en la Fase B.</p>
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="text-2xl font-bold">Clientes</h1>
+        <Link
+          href="/admin/customers/new"
+          className="inline-flex items-center gap-2 bg-[var(--brand)] text-black px-4 py-2 rounded-lg font-semibold hover:bg-[var(--brand-light)] transition-colors text-sm"
+        >
+          <Plus size={16} />
+          Crear cliente
+        </Link>
       </div>
+
+      <CustomersList initialCustomers={customers} tiers={tiers} />
     </div>
   );
 }

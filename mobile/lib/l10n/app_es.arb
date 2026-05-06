@@ -1,0 +1,25 @@
+{
+  "@@locale": "es",
+  "appTitle": "Snailey Walker",
+  "@appTitle": {
+    "description": "El título de la aplicación"
+  },
+  "tabHome": "Inicio",
+  "tabCoupons": "Cupones",
+  "tabScanner": "Escanear",
+  "errorGeneric": "Ocurrió un error inesperado.",
+  "myCouponsTitle": "Mis Cupones",
+  "noActiveCoupons": "No tienes cupones activos.",
+  "specialBenefit": "Beneficio Especial",
+  "birthdayGift": "Regalo de Cumpleaños",
+  "promoCoupon": "Cupón Promocional",
+  "showCodeToStaff": "Muestra este código al staff",
+  "checkinSuccess": "¡Bienvenido a {tableName}!",
+  "@checkinSuccess": {
+    "placeholders": {
+      "tableName": {
+        "type": "String"
+      }
+    }
+  }
+}

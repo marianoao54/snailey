@@ -1,0 +1,123 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	encoding_json "encoding/json"
+	"os"
+	"time"
+
+	github_uuid "github.com/google/uuid"
+	_ "github.com/lib/pq"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/notifications"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+	"github.com/sqlc-dev/pqtype"
+)
+
+func main() {
+	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.RFC3339})
+	log.Info().Msg("Worker starting...")
+
+	dbURL := os.Getenv("DB_URL")
+	if dbURL == "" {
+		dbURL = os.Getenv("DATABASE_URL") // fallback for compatibility
+	}
+	if dbURL == "" {
+		dbURL = "postgres://postgres:postgres@localhost:5432/snaileywalker?sslmode=disable"
+	}
+
+	conn, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to connect to db")
+	}
+	defer conn.Close()
+
+	if err := conn.Ping(); err != nil {
+		log.Fatal().Err(err).Msg("failed to ping db")
+	}
+
+	queries := db.New(conn)
+	fcmCredsPath := os.Getenv("FCM_CREDENTIALS_JSON_PATH") // empty means will try default
+
+	notifService, err := notifications.NewService(context.Background(), queries, fcmCredsPath)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to init notification service")
+	}
+
+	ticker := time.NewTicker(60 * time.Second)
+	defer ticker.Stop()
+
+	log.Info().Msg("Worker heartbeat started - 60s loop")
+
+	lastBirthdayRun := time.Time{}
+
+	runPoll := func() {
+		log.Info().Msg("Worker running polling loop")
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if err := notifService.ProcessPendingJobs(ctx, 100); err != nil {
+			log.Error().Err(err).Msg("error processing pending jobs")
+		}
+		cancel()
+
+		// Daily birthday cron job at 09:00 ART
+		loc, _ := time.LoadLocation("America/Argentina/Buenos_Aires")
+		now := time.Now().In(loc)
+		if now.Hour() == 9 && (lastBirthdayRun.IsZero() || lastBirthdayRun.Day() != now.Day()) {
+			log.Info().Msg("Running daily birthday cron job")
+			ctxBg, cancelBg := context.WithTimeout(context.Background(), 2*time.Minute)
+			processBirthdays(ctxBg, queries)
+			cancelBg()
+			lastBirthdayRun = now
+		}
+	}
+
+	// Run immediately
+	runPoll()
+
+	for range ticker.C {
+		runPoll()
+	}
+}
+
+func processBirthdays(ctx context.Context, q *db.Queries) {
+	customers, err := q.GetCustomersWithBirthdayToday(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to fetch customers with birthday today")
+		return
+	}
+
+	for _, c := range customers {
+		// Create birthday coupon
+		couponID, _ := github_uuid.NewV7()
+		qrToken := github_uuid.New().String()
+		_, err := q.CreateCoupon(ctx, db.CreateCouponParams{
+			ID:         couponID,
+			CustomerID: c.ID,
+			RewardType: "birthday",
+			QrToken:    qrToken,
+			Status:     "active",
+			ExpiresAt:  time.Now().Add(15 * 24 * time.Hour), // Valid for 15 days
+		})
+		if err != nil {
+			log.Error().Err(err).Str("customer_id", c.ID.String()).Msg("Failed to issue birthday coupon")
+			continue
+		}
+
+		// Queue notification
+		jobID, _ := github_uuid.NewV7()
+		payloadJSON, _ := encoding_json.Marshal(map[string]string{
+			"coupon_id":   couponID.String(),
+			"reward_type": "birthday",
+		})
+		_, _ = q.CreateNotificationJob(ctx, db.CreateNotificationJobParams{
+			ID:          jobID,
+			CustomerID:  github_uuid.NullUUID{UUID: c.ID, Valid: true},
+			JobType:     "birthday",
+			Payload:     pqtype.NullRawMessage{RawMessage: payloadJSON, Valid: true},
+			ScheduledAt: time.Now(),
+		})
+	}
+	log.Info().Int("count", len(customers)).Msg("Issued birthday coupons")
+}

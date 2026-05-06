@@ -1,0 +1,32 @@
+-- name: CreateCoupon :one
+INSERT INTO coupons (
+    id, customer_id, reward_type, qr_token, status, expires_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6
+) RETURNING *;
+
+-- name: GetCouponByToken :one
+SELECT * FROM coupons WHERE qr_token = $1 LIMIT 1;
+
+-- name: ListCustomerCoupons :many
+SELECT * FROM coupons 
+WHERE customer_id = $1 AND status != 'expired' AND expires_at > now()
+ORDER BY created_at DESC;
+
+-- name: RedeemCoupon :one
+UPDATE coupons
+SET status = 'redeemed', updated_at = now()
+WHERE id = $1 AND status = 'active' AND expires_at > now()
+RETURNING *;
+
+-- name: GetCustomersWithBirthdayToday :many
+SELECT id, fcm_token FROM customers
+WHERE EXTRACT(MONTH FROM birthday) = EXTRACT(MONTH FROM now())
+  AND EXTRACT(DAY FROM birthday) = EXTRACT(DAY FROM now());
+
+-- name: ListCouponsByCustomer :many
+SELECT * FROM coupons
+WHERE customer_id = $1
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3;
+

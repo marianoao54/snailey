@@ -1,0 +1,11 @@
+snaileywalker.com {
+    reverse_proxy web:3000
+}
+
+api.snaileywalker.com {
+    reverse_proxy backend-api:8080
+}
+
+www.snaileywalker.com {
+    redir https://snaileywalker.com{uri}
+}

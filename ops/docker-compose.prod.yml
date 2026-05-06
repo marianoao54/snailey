@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend-api:
+    image: ghcr.io/${GITHUB_REPOSITORY}/backend-api:latest
+    restart: always
+    environment:
+      - DB_URL=postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}?sslmode=disable
+      - REDIS_URL=redis://redis:6379
+      - FCM_CREDENTIALS_JSON_PATH=/app/fcm-credentials.json
+    volumes:
+      - ./fcm-credentials.json:/app/fcm-credentials.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  backend-worker:
+    image: ghcr.io/${GITHUB_REPOSITORY}/backend-worker:latest
+    restart: always
+    environment:
+      - DATABASE_URL=postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}?sslmode=disable
+      - REDIS_URL=redis://redis:6379
+      - FCM_CREDENTIALS_JSON_PATH=/app/fcm-credentials.json
+    volumes:
+      - ./fcm-credentials.json:/app/fcm-credentials.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    image: ghcr.io/${GITHUB_REPOSITORY}/web:latest
+    restart: always
+    environment:
+      - NEXT_PUBLIC_API_URL=https://api.snaileywalker.com
+
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend-api
+      - web
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

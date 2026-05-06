@@ -1,49 +1,241 @@
-# Snailey Walker Rewards - Agent State & Decisions
+# Agent State — Snailey Walker Rewards
 
-## Decisiones Técnicas Iniciales (Core)
-- **Stack Tecnológico**: Flutter para la app móvil (cross-platform), Golang para el backend de alto rendimiento.
-- **Transactions**: Se implementó un esquema de "manual transactions", donde el barman valida operaciones visualmente.
-- **Regla de Puntos**: La conversión estricta es 1 ARS = 1 punto.
-- **Autenticación**: OTP (One Time Password) preferentemente vía WhatsApp, con fallback a Email.
-- **Identidad Digital**: El código QR de usuario en la app sirve como token de identidad que se auto-refresca cada 30 segundos (previene capturas de pantalla).
-- **Manejo de FCM Tokens**: Se guardan en una tabla dedicada (`fcm_tokens` o columna, según la evolución del proyecto) para envío de push notifications a través de Firebase.
+> Living memory across sessions. Read on cold start. Update at end of each task.
+> Format: keep it terse — bullets, dates, statuses. No prose.
+>
+> **Path canónico:** `.agent/state.md` en la raíz del repo. **No crear copias en otras ubicaciones.**
 
-## Estado de los 5 BLOCKERs Originales
-1. **[RESUELTO PARCIALMENTE] Apple Team ID (AASA)**: El archivo `apple-app-site-association` fue generado y servido desde la web pública, pero aún contiene el placeholder `TEAMID.com.snaileywalker.mobile` (Pendiente reemplazar por el real antes de subir a App Store).
-2. **[RESUELTO PARCIALMENTE] Android SHA-256 (App Links)**: El archivo `assetlinks.json` fue generado y servido en `.well-known`, pero contiene el placeholder `FA:C6:17:45:...` (Pendiente reemplazar por la huella del certificado de firma real).
-3. **[RESUELTO] Firebase Admin SDK Credentials**: Se expuso la variable de entorno `FCM_CREDENTIALS_JSON_PATH` en el Docker Compose de producción para montar el archivo JSON con los secretos de GCP de forma segura.
-4. **[RESUELTO] Cleartext Traffic en iOS/Android Debug**: Se ajustó `network_security_config_debug.xml` y la directiva `NSAllowsLocalNetworking` en `Info.plist` para que la app pueda consumir la API local en HTTP durante desarrollo, forzando HTTPS en release.
-5. **[RESUELTO] CI/CD de Producción**: Se implementaron Docker Compose y un flujo de GitHub Actions funcional para el despliegue automático en el VPS, más un proxy reverso Caddy para gestión de certificados TLS automáticos.
+---
 
-## TECH_DEBT Declarados (Post-MVP)
-- **Coverage Backend < 70%**: Llegar al 70% usando mocks puros (`go-sqlmock`) en un proyecto estructurado con SQLC es un camino demasiado acoplado e inestable. **El camino correcto, según la especificación original, es usar `testcontainers-go`** para levantar una instancia real de PostgreSQL efímera durante los tests de integración de los handlers y repositorios. Esto queda agendado como deuda técnica prioritaria.
-- **Flutter L10n**: Se extrajeron los strings base a `lib/l10n/app_es.arb` y se configuró la generación automática, pero todavía existen widgets dentro del código con textos estáticos (hardcodeados) que deben reemplazarse por llamadas a `AppLocalizations.of(context)`.
-- **Revisar trimestralmente vulnerabilidades en Firebase Admin SDK Go v4.15.0** y sus dependencias GCP pinneadas. Upgrade del SDK requiere primero subir Go a >= 1.23 (y actualizar Dockerfile).
-- **Worker falla al conectar a DB**: El worker intenta conectar a `localhost:5432` en vez de al host `postgres` del servicio Docker. Requiere revisión del parseo de `DB_URL` en `cmd/worker/main.go`.
-- **NextAuth NO_SECRET en producción**: El web container emite `NO_SECRET` errors. Requiere agregar `NEXTAUTH_SECRET` como env var en `docker-compose.yml`.
-- **Migraciones no se auto-ejecutan**: El stack arranca sin correr `goose up`. Se necesita un init-container o script de entrypoint que ejecute migraciones antes de levantar la API.
+## Project
+
+- **Name:** Snailey Walker Rewards
+- **Owner:** Mariano
+- **Spec:** `SNAILEY_WALKER_REWARDS_SPEC.md`
+- **Operating manual:** `CLAUDE.md`
+- **Repo root:** `C:\Dev\snailey\` (this file lives at `.agent/state.md`)
+
+---
+
+## Current Phase
+
+**Saneamiento crítico post-audit del backend** (completado audit 2026-05-06).
+
+- ✅ B1 cerrado (customers admin: módulo backend + frontend)
+- ✅ Audit completo del backend ejecutado y reportado
+- ✅ P1.1: JWT private key persistente (commit `0c1a232`)
+- ✅ P1.2: `POST /v1/auth/refresh` real con rotación y detección de reuso
+- ⏳ Resolver 4 "Dudas del Spec" identificadas en audit
+
+**Strategic context:** sin presión de tiempo. Trabajamos metódicamente, un item del audit por turno, con verificación entre cada uno.
+
+---
+
+## Last Successful Build
+
+- **Backend:** ✅ `go build ./...` clean, `go test ./...` all pass (auth, checkins, customers, notifications, tiers)
+- **Web:** ✅ `pnpm build` ok, Docker rebuild + deploy exitoso
+- **Mobile:** ⚠️ no auditado en clone limpio aún
+- **Date:** 2026-05-06
+
+---
+
+## M0 Acceptance Checklist (consolidado)
+
+- [x] Repo layout creado per spec §3
+- [x] `docker-compose.yml` boots: postgres + redis + minio + mailpit healthy
+- [x] `backend/cmd/api/main.go` returns `{"status":"ok"}` on `GET /health`
+- [x] `backend/cmd/worker/main.go` logs heartbeat every 60s
+- [x] `web/` Next.js boots
+- [x] `mobile/` Flutter app boots
+- [x] Goose migrations table exists
+- [x] sqlc configured, `make generate` runs clean
+- [x] CI workflows: backend.yml, web.yml, mobile.yml committed
+- [x] `make dev` brings full stack up
+- [x] `.env.example` committed, `.env` gitignored
+- [x] **2026-05-06:** Repo inicializado con git por Mariano. Initial commit: 188 archivos / 14.646 líneas.
+
+---
+
+## Open BLOCKERs
+
+| # | Topic | Estado | Notas |
+|---|---|---|---|
+| 1 | Apple Developer account ($99/yr) | 🟡 EN PROGRESO | Mariano va a usar cuenta de su empresa. Pendiente verificar conflicto IP/branding |
+| 2 | Google Play Console ($25 once) | 🟡 EN PROGRESO | Idem cuenta de empresa |
+| 3 | Meta WhatsApp Business API verification | 🔴 NO INICIADO | Mariano necesita arrancar (proceso lento, días/semanas) |
+| 4 | Brand assets: tier glass PNGs | ✅ RESUELTO | Mariano generó con Nano Banana, en `web/public/images/tiers/` |
+| 5 | Real table count + numbering del bar | 🔴 PENDIENTE | Esperando confirmación de Mariano sobre layout real |
+
+**Default behavior while blocked:** keep building con placeholders + dev-mode fallbacks. No bloquear progreso de items unrelated.
 
 ---
 
 ## Decisions Log
 
-- [2026-05-05] Firebase Admin SDK Go fijado a v4.15.0. Razón: la versión v4.16.0+ del SDK subió su minimum Go a 1.22+ pero sus dependencias transitivas (particularmente `cloud.google.com/go/auth`) exigen Go >= 1.25. La v4.15.0 declara `go 1.21` en su go.mod y usa `cloud.google.com/go v0.112.1` sin depender de `cloud.google.com/go/auth`, manteniéndola compatible con Go 1.22. La v4.14.1 también era candidata (declara `go 1.20`, mismas deps GCP), pero v4.15.0 fue elegida por incluir bugfixes de Storage emulator y `TotpInfo` en Auth sin cambiar el árbol de dependencias.
-- [2026-05-05] Dependencias Go directas downgradedadas para mantener Go 1.22: `go-playground/validator v10.30.2 → v10.22.0` (la v10.30.2 trae `x/crypto v0.49.0` que requiere Go 1.25; v10.22.0 usa `x/crypto v0.19.0`), `rs/zerolog v1.35.1 → v1.33.0`, `golang-jwt/jwt/v5 v5.3.1 → v5.2.1`, `lib/pq v1.12.3 → v1.10.9`. Todas siguen siendo semver-compatibles y no afectan la API pública.
-- [2026-05-05] Next.js web build en Docker: el error "Cannot find module next/dist/bin/next" fue causado por pnpm v10.33.3 bloqueando postinstall scripts de `@swc/core` por defecto. Fix: se creó `web/.npmrc` con `onlyBuiltDependencies=@swc/core,sharp,@parcel/watcher` para permitir los build scripts necesarios. Se creó `web/.dockerignore` para excluir `node_modules` y `.next` del build context (redujo context transfer de ~400MB a ~2MB).
+### Decisiones técnicas iniciales (Core)
+
+| Date | Decision | Rationale |
+|---|---|---|
+| 2026-05-05 | Flutter para mobile (no React Native ni native) | Reuso conocimiento FacePay; un codebase; suficiente para UX no-game |
+| 2026-05-05 | Go + chi + sqlc + goose para backend | Consistente con NextGen Crypto stack; type-safe DB access |
+| 2026-05-05 | Manual transaction entry desde admin (no POS) para MVP | No POS existe aún; endpoint stub `/v1/integrations/pos/transactions` para Phase 2 |
+| 2026-05-05 | WhatsApp Business Cloud API para OTP, email fallback | Más barato y confiable que SMS en AR |
+| 2026-05-05 | 1 ARS = 1 punto default, configurable en settings | Modelo mental simple; admin puede ajustar |
+| 2026-05-05 | Single-VPS Docker Compose deploy inicial | Suficiente para escala de un bar; ready a migrar si crece |
+
+### Build & dependency pinning
+
+- **[2026-05-05]** Firebase Admin SDK Go fijado a v4.15.0. La v4.16.0+ subió min Go a 1.22+ pero deps transitivas (`cloud.google.com/go/auth`) exigen Go ≥ 1.25. v4.15.0 declara `go 1.21` y usa `cloud.google.com/go v0.112.1` sin `cloud.google.com/go/auth`. Mantenido compatible con Go 1.22.
+- **[2026-05-05]** Deps Go directas downgradeadas para mantener Go 1.22: `go-playground/validator v10.30.2 → v10.22.0`, `rs/zerolog v1.35.1 → v1.33.0`, `golang-jwt/jwt/v5 v5.3.1 → v5.2.1`, `lib/pq v1.12.3 → v1.10.9`. Semver-compatible, no afectan API pública.
+- **[2026-05-05]** Next.js web build en Docker: error "Cannot find module next/dist/bin/next" causado por pnpm v10.33.3 bloqueando postinstall scripts de `@swc/core`. Fix: `web/.npmrc` con `onlyBuiltDependencies=@swc/core,sharp,@parcel/watcher`. Creado `web/.dockerignore` (redujo context de ~400MB a ~2MB).
+- **[2026-05-05]** Flutter 3.41.9 y pnpm 10.33.3 instalados. Placeholders reemplazados con CLI scaffolds oficiales (Next.js 15+ con Tailwind v4, Flutter).
+
+### Refactor de URLs admin (Fase A — 2026-05-06)
+
+- **[2026-05-06]** Refactor URLs admin a `/admin/*` consistente con spec §8.2. Login en route group `(auth)` separado para evitar que sidebar lo envuelva. Páginas admin bajo `(admin)/admin/`. Dashboard queda en `/dashboard` sin prefijo. Redirects en `next.config.ts` para URLs viejas.
+- **[2026-05-06]** Scanner eliminado. `(admin)/scanner/page.tsx` era duplicado funcional de `admin/validate/page.tsx`. Mantenido solo `/admin/validate`.
+
+### Fixes de Fase A (2026-05-06)
+
+- **[2026-05-06]** Bug introducido durante refactor URLs: fetches SSR en events/transactions/tiers usaban `NEXT_PUBLIC_API_URL` (localhost) inalcanzable desde contenedor web en Docker. Fix: usar `INTERNAL_API_URL || NEXT_PUBLIC_API_URL || localhost` (mismo patrón que NextAuth route.ts). Las páginas events/transactions/tiers SÍ existían con contenido real antes del refactor.
+- **[2026-05-06]** Bug Go nil slice → JSON null: backend Go devuelve `null` (no `[]`) cuando no hay registros. Frontend hacía `.map()` sobre `null` → TypeError. Fix: `const data = await res.json(); return data ?? [];` en las 3 funciones fetch.
+- **[2026-05-06]** `getServerSession()` sin `authOptions`: 4 páginas server-side (dashboard, events, transactions, tiers) llamaban sin pasar config, causando `session.accessToken === undefined`. Fix: extraer `authOptions` a `web/lib/auth.ts` y pasar `getServerSession(authOptions)`.
+
+### Fase B1a — Backend customers (2026-05-06)
+
+- **[2026-05-06]** Módulo `internal/customers/` admin **nunca se construyó en MVP previo** (declarado completo pero no estaba). Construido en B1a junto con bugfix de ruta duplicada /coupons/coupons. Spec §5.3 ahora cumplido en backend. 8 endpoints: GET list (search+filter), GET detail, POST create, PATCH update, POST adjust-points (con audit log), GET transactions/checkins/coupons por customer.
+- **[2026-05-06]** Bugfix ruta duplicada de cupones: `RegisterAdminRoutes` definía `r.Post("/coupons",...)` pero ya estaba montado bajo `r.Route("/coupons",...)`. Resultado: `POST /v1/admin/coupons/coupons`. Fix: cambiar a `r.Post("/",...)`. Verificado con curl.
+
+### Fase B1.5 — Audit de seguridad (2026-05-06)
+
+- **[2026-05-06]** Audit de 28 rutas admin completo. Detectada 1 ruta vulnerable: checkins handler registraba 4 rutas admin de tables (`/admin/tables`) bajo `RegisterRoutes` en `/v1` level, bypass del grupo protegido `AuthMiddleware+RequireAdmin`. Fix: mover a `RegisterAdminRoutes` y registrar bajo grupo admin en main.go.
+- **[2026-05-06]** Creado middleware `RequireSuperAdmin` (role check). 7 tests de seguridad agregados y pasando.
+- **[2026-05-06]** `RequireSuperAdmin` aplicado a `DELETE /v1/admin/tiers/{id}` per spec §5.3 (only superadmin puede delete tiers).
+
+### Fase B1b — Frontend customers (2026-05-06)
+
+- **[2026-05-06]** B1b: Frontend Clientes completado. 3 pantallas: lista con search/filter, perfil con 4 tabs (datos, transacciones, check-ins, cupones), formulario de creación. API proxy routes en `/api/customers` y `/api/coupons` para evitar CORS en client-side. Dependencias: `date-fns`, `sonner`. Toaster agregado al admin layout.
+- **[2026-05-06]** Fix triple en B1b cierre: (1) Content-Type header en `RespondJSON` ahora incluye `charset=utf-8` (bug venía desde commit b51926a, día 1). (2) Creado paquete `internal/nulls` con `NullString/NullTime/NullUUID` que serializan a JSON como valor directo o null. `sqlc.yaml` configurado con overrides. Convenience constructors. 28 archivos migrados. (3) Breadcrumb en layout.tsx detecta UUIDs y muestra "Detalle". (4) Datos corruptos corregidos manualmente (Ana María García, Carlos López). Commit: `6063a9f`.
+
+### Repo & infra
+
+- **[2026-05-06]** Repo inicializado con git por Mariano. Workflow ahora incluye commits incrementales por feature con Conventional Commits. Initial commit: 188 archivos / 14.646 líneas. `.gitignore` protegiendo node_modules, builds, .env, secretos. **No pusheado a GitHub aún** (decisión consciente, viene después).
+- **[2026-05-06]** **P1.1 RESUELTO: JWT private key persistente.** Antes: key ES256 se generaba en memoria en cada arranque, invalidando todos los tokens. Ahora: (1) Producción: lee PEM de `JWT_PRIVATE_KEY_PATH` env. (2) Dev: auto-genera y persiste a `secrets/jwt_es256_private.pem` en primer arranque, reutiliza en siguientes. Docker compose monta `secrets/` volume. Verificado: token emitido → restart backend → token sigue válido. `DEPLOY_README.md` actualizado. Commit: `0c1a232`.
+- **[2026-05-06]** **P1.2 RESUELTO: Refresh token real con rotación y detección de reuso.** (1) Migration `007_refresh_tokens.sql`: tabla con SHA-256 hash, CHECK constraint (exactly one subject), partial indexes. (2) Queries sqlc: `RotateRefreshToken` usa `:execrows` para detección de race condition via `rowsAffected`. (3) Endpoint `/refresh` movido a ruta pública (no requiere JWT). (4) Flujo: login/register/verify-otp ahora persisten refresh token hashed → refresh rota old+crea new → reuso de token revocado dispara `RevokeAll` (token theft detection). Race concurrent: `rowsAffected==0` devuelve 401 sin false-positive de robo. (5) Worker cleanup diario a las 04:00 ART. (6) TTL configurable via `REFRESH_TOKEN_TTL` env (default 720h=30d). Verificado E2E: login→refresh→reuse detected. **TD-001 y TD-002 resueltos.**
+
+### Audit completo del backend (2026-05-06)
+
+- **[2026-05-06]** Audit READ-ONLY completo del backend ejecutado. Hallazgos categorizados en P1 (crítico, ~7 turnos), P2 (importante, ~12 turnos), P3 (post-MVP, ~20 turnos). Decisión estratégica: trabajar metódicamente, un item por turno con verificación entre cada uno, sin apuro de tiempo.
+- **[2026-05-06]** State files consolidados por Mariano. Existían 3 archivos `state.md` con info parcial cada uno (raíz, .agent/, web/.agent/). Consolidados en `.agent/state.md` único. Regla agregada a CLAUDE.md §7: el único state.md es `.agent/state.md` en raíz, no crear copias.
 
 ---
 
-## Historical Context (M1 to M6)
+## TECH_DEBT (deuda técnica activa)
 
-### Fase 1: Arquitectura Base y Notificaciones (M1)
-- **Golang Backend**: Se estructuró usando Patrón de Repositorio (vía SQLC) e Inyección de Dependencias.
-- **Firebase Cloud Messaging (FCM)**: Implementado para notificaciones push en tiempo real a través de la tabla `notification_jobs` y procesadas asíncronamente por el Worker.
+### Crítica — del audit del backend
 
-### Fase 2: Escaneo de QR y Check-ins (M2)
-- **Check-ins**: Se implementó la validación de idempotencia (`CheckCheckinExistsToday`) para prevenir dobles check-ins en la misma mesa el mismo día.
+| # | Item | Prioridad | Origen | Notas |
+|---|---|---|---|---|
+| TD-001 | ~~`POST /v1/auth/refresh` es stub~~ | ✅ RESUELTO | Audit | P1.2: implementación completa con rotación |
+| TD-002 | ~~Refresh tokens no se almacenan hashed ni se rotan~~ | ✅ RESUELTO | Audit + spec §10 | P1.2: SHA-256 hash + rotation + reuse detection |
+| TD-003 | Eventos: tabla diverge del spec §4 — faltan 6 columnas (`hero_image_url`, `is_published`, `send_24h_notification`, `send_3h_notification`, `custom_notification_message`, separar `starts_at`/`ends_at`/`location`/`ticket_url`) | ALTA | Audit | Bloqueante para flujo eventos→push |
+| TD-004 | `POST /events/:id/publish` no existe; al publicar evento no se crean `notification_jobs` | ALTA | Audit | Core del flujo de eventos |
+| TD-005 | `PATCH /v1/me` no existe (customer profile edit) | ALTA | Audit | App móvil necesita edit de profile |
+| TD-006 | `GET /v1/events/:id` ruta no registrada (query existe) | ALTA | Audit | App no puede mostrar detalle de evento |
+| TD-007 | Notification templates hardcoded en Go, no usan settings | ALTA | Audit + spec §6.3 | Admin no puede personalizar mensajes |
+| TD-008 | Birthday coupon validity hardcoded 15 días en worker | ALTA | Audit | Spec dice leer `birthday_coupon_validity_days` de settings |
 
-### Fase 3: Cumpleaños y Cupones (M5)
-- **Cron de Cumpleaños**: Ejecuta a las 09:00 ART (`America/Argentina/Buenos_Aires`).
-- **Brightness Boost**: Integración de `screen_brightness` en Flutter.
-- **Web Admin Scanner**: Staff usa escáner QR mediante la interfaz `/v1/admin/validate`.
+### Importante — operación a mediano plazo
 
+| # | Item | Prioridad | Origen | Notas |
+|---|---|---|---|---|
+| TD-101 | Sin rate limiting en ningún endpoint (OTP, admin login, general) | MEDIA | Audit + spec §10 | OTP endpoint abusable |
+| TD-102 | Worker sin Redis distributed lock | MEDIA | Audit + spec §6.3 | Si hay 2 workers, procesan jobs duplicados |
+| TD-103 | `POST /v1/admin/broadcasts` no existe | MEDIA | Audit + spec §5.3 | Notificaciones manuales |
+| TD-104 | Coupons table diverge spec — faltan `code`, `title`, `description`, `valid_from`, `redeemed_by_admin_id` | MEDIA | Audit | Sin title, cupón no tiene nombre visible |
+| TD-105 | Validate y redeem de coupons unificados; spec los separa | MEDIA | Audit + spec §6.5 | Staff necesita preview antes de canjear |
+| TD-106 | `GET /v1/admin/tables/:id/qr.pdf` no existe | MEDIA | Audit | PDF printable para mesas físicas |
+| TD-107 | Módulo `internal/admins/` no existe (CRUD admins) | MEDIA | Audit + B1.5 | Spec §8.2 define pantalla "Administradores (superadmin only)". Mientras no exista, gestión via SQL crudo o seed. Cuando se implemente, todas las rutas con `RequireSuperAdmin` |
+| TD-108 | Audit log incompleto: solo registra adjust-points en customers | MEDIA | Audit + spec §10 | Spec dice todas las mutaciones admin |
+| TD-109 | Sin CORS middleware | MEDIA | Audit + spec §10 | Necesario antes de producción |
+| TD-110 | Admin passwords con bcrypt en lugar de argon2id | MEDIA | Audit + spec §10 | Spec §4 dice argon2id |
+| TD-111 | Checkins idempotencia por handler, no por unique partial index en DB | MEDIA | Audit + spec §4 | Constraint a nivel DB es la red de seguridad |
+| TD-112 | Mobile: pantallas Events List, Event Detail, Splash, Coupon Detail no existen | MEDIA | Audit + spec §7 | Ver §7.7, §7.8, §7.1, §7.10 |
+| TD-113 | `notification_jobs` schema diverge spec — faltan `target_type`, `target_id`, `event_id`, `attempts`, `payload_json`, `processed_at` | MEDIA | Audit | Limita flexibilidad de notificaciones |
+| TD-114 | `coupon_issued` job type creado por `AdminIssueCoupon` pero worker no lo procesa — **falla silenciosamente** | MEDIA | Audit | Probable que push de cupón de cumple no llegue |
+
+### Menor — post-MVP
+
+| # | Item | Prioridad | Origen |
+|---|---|---|---|
+| TD-201 | Storage module / S3-MinIO presigned URLs no existen | BAJA | Audit + spec §8.3 |
+| TD-202 | `DELETE /v1/me` (GDPR) no existe | BAJA | Audit + spec §10 |
+| TD-203 | `DELETE /v1/admin/transactions/:id` (reversa, superadmin) no existe | BAJA | Audit + spec §5.3 |
+| TD-204 | `POST /v1/admin/tiers/recompute-all` no existe | BAJA | Audit |
+| TD-205 | POS stub endpoint `/v1/integrations/pos/transactions` (debería devolver 501) no existe | BAJA | Audit + spec §5.3 |
+| TD-206 | FCM envía 1 a 1, no batch 500. No remueve tokens inválidos | BAJA | Audit + spec §6.3 |
+| TD-207 | WhatsApp OTP real no implementado (es stub que loguea) | BAJA | Audit | Mientras tanto, fallback email |
+| TD-208 | Tests coverage < 70% en paquetes core (auth 37.8%, tiers 37.9%, notifications 15.6%, checkins 1.4%, customers 32.8%, events/transactions/coupons/settings/scanner 0%) | BAJA-MEDIA | Audit + spec §13 | Approach correcto: testcontainers-go, no go-sqlmock |
+| TD-209 | Tests no migrados a `testcontainers-go` (todos usan `go-sqlmock`) | BAJA | Spec §13 |
+| TD-210 | Mobile: Profile edit, push deep links | BAJA | Audit |
+| TD-211 | Landing page incompleta | BAJA | Audit |
+| TD-212 | Input validation con `go-playground/validator` solo en algunos handlers (events, tiers, transactions no usan) | BAJA | Audit |
+| TD-213 | JWKS endpoint en `/v1/auth/.well-known/jwks.json` (spec dice raíz `/.well-known/`) | BAJA | Audit |
+| TD-214 | Settings sin seed de keys default | BAJA | Audit |
+| TD-215 | Worker falla al conectar a DB usando `localhost:5432` en vez de host `postgres` (Docker) | BAJA | Histórico | Requiere revisión de parseo `DB_URL` en `cmd/worker/main.go` |
+| TD-216 | Migraciones no se auto-ejecutan al arrancar el stack (requiere init-container o entrypoint script) | BAJA | Histórico |
+| TD-217 | Tiers seeding no se ejecuta automáticamente (binario `seed` no incluido en Dockerfile backend) | BAJA | Histórico |
+| TD-218 | `backend/cmd/genhash/main.go` es utilidad temporal — eliminar cuando no se necesite | BAJA | Histórico |
+| TD-219 | Flutter L10n: strings hardcodeados en widgets, no usan `AppLocalizations.of(context)` | BAJA | Histórico + audit |
+| TD-220 | Revisar trimestralmente vulnerabilidades en Firebase Admin SDK Go v4.15.0 y deps GCP pinneadas | BAJA | Mantenimiento |
+| TD-221 | Revisar `apple-app-site-association` y `assetlinks.json` con valores reales (placeholders Apple Team ID + Android SHA-256) | BAJA | BLOCKERs 1-2 |
+
+---
+
+## Dudas del spec (a resolver)
+
+Detectadas durante audit del 2026-05-06. Ítems que **están en el código pero NO en el spec**, o que tienen ambigüedad:
+
+| # | Item | Status | Nota |
+|---|---|---|---|
+| Q1 | Tabla `benefit_claims` — existe en `003_events_tables.sql` y se usa activamente, pero no está en spec §4 | ⏳ Pendiente decidir | ¿Es parte del modelo oficial o agregado ad-hoc? ¿Mantener o refactorizar? |
+| Q2 | Columna `required_tier_id` en events — no incluida en spec §4 | ⏳ Pendiente decidir | Mariano pidió ocultarla en B1c. ¿Eliminarla del schema o solo de UI? |
+| Q3 | Módulo `scanner` — no en spec §5, escaneo de QR de customer paralelo al coupon validate flow §6.5 | ⏳ Pendiente decidir | ¿Coexisten o el scanner reemplaza al coupon validate? |
+| Q4 | `coupon_issued` job type creado por handler pero no procesado por worker — falla silenciosamente | ⚠️ Bug confirmado | Al emitir cupón de cumple/manual, probable que NO se mande push. Verificar y arreglar |
+
+---
+
+## Files Touched This Session
+
+_(Reset al inicio de cada sesión — al cierre, mover info relevante a Decisions Log)_
+
+_(Actualmente: cleanup de state.md por Mariano, 2026-05-06)_
+
+---
+
+## Notes / Scratch
+
+- **Stack del owner:** Mariano corre Fieston (en marketing/payment-config), FacePay (stand-by), NextGen Crypto (stand-by). **Snailey Walker tiene foco completo.** No hay apuro de tiempo — trabajamos metódicamente, calidad sobre velocidad.
+- **Apple Developer + Google Play:** Mariano va a usar cuentas de su empresa. Pendiente verificar:
+  - Conflicto de propiedad intelectual (la app pertenece a la entidad publicadora)
+  - Branding visible al usuario ("Por ACME SA" vs "Por Snailey Walker")
+  - Workflow de signing y deploy (Mariano necesita poder firmar releases)
+- **Meta Business Account:** Mariano tiene que iniciarlo. Es lo que más tarda en aprobar (días/semanas). Prioritario aunque no urgente.
+- **Templates en `.agent/templates/`:** restaurados por Mariano. Para próximas features tipo CRUD admin, leer templates primero (`admin_list_page.tsx`, `admin_list_table.tsx`, `admin_detail_page.tsx`, `feature_handler.go`, `feature_service.go`, `feature_screen.dart`).
+- **Backups en `_backups/`:** gitignored. Mariano hace backup defensivo antes de operaciones de cleanup.
+
+---
+
+## Convenciones del Workflow
+
+1. **Un objetivo claro por turno.** No mezclar "P1.2 + B1c + audit" en un solo turno.
+2. **Diagnóstico antes de acción** para tareas de complejidad media-alta. Esperar aprobación del usuario antes de codear.
+3. **Verificación end-to-end** (no solo "tests pasan"): ejecutar el caso real, capturar screenshots/outputs.
+4. **Commit incremental por feature** con Conventional Commits (`feat`, `fix`, `chore`, `docs`, `refactor`).
+5. **Update de state.md** al final de cada turno con Decisions Log + TECH_DEBT changes.
+6. **OBSERVACIONES** en el reporte final para cualquier hallazgo no atacado en este turno.
+
+---
+
+**End of state.md**

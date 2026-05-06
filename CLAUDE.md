@@ -249,6 +249,7 @@ If any of those fail, the task is not done — fix forward, don't move on.
 - **Never** generate fake/seed data inside production code paths. Seeds live in `backend/cmd/seed/` and are gated by env.
 - **Never** silently swallow errors. Every error is either handled, returned, or logged with context.
 - **Never** push to `main`. All work in feature branches → PR → CI green → merge.
+- **Never** create copies of `state.md` outside `.agent/state.md` at repo root. The canonical path is `.agent/state.md`. If you find a `state.md` in a different location (e.g. `web/.agent/`, `state.md` at root), stop, notify the user, and do not write to it.
 
 ---
 

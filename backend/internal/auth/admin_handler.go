@@ -14,13 +14,15 @@ import (
 type AdminHandler struct {
 	queries  *db.Queries
 	tokenSvc *TokenService
+	authH    *Handler // shared reference for issueAndPersistRefreshToken
 	validate *validator.Validate
 }
 
-func NewAdminHandler(queries *db.Queries, tokenSvc *TokenService) *AdminHandler {
+func NewAdminHandler(queries *db.Queries, tokenSvc *TokenService, authH *Handler) *AdminHandler {
 	return &AdminHandler{
 		queries:  queries,
 		tokenSvc: tokenSvc,
+		authH:    authH,
 		validate: validator.New(),
 	}
 }
@@ -46,20 +48,21 @@ func (h *AdminHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Compare argon2 hash. For dev speed/simplicity if argon2 is complex, we can use bcrypt.
-	// Since seed uses something, we will assume it's bcrypt for MVP or use a dummy check for "admin123" if missing.
-	// We'll use bcrypt.
 	if err := bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte(payload.Password)); err != nil {
 		httperr.RespondError(w, nil, "INVALID_CREDENTIALS", "Credenciales incorrectas", http.StatusUnauthorized)
 		return
 	}
 
 	access, _ := h.tokenSvc.GenerateAdminToken(admin.ID, admin.Role)
-	refresh, _ := h.tokenSvc.GenerateRefreshToken()
+	refreshPlain, err := h.authH.issueAndPersistRefreshToken(r, nil, &admin.ID)
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to create session", http.StatusInternalServerError)
+		return
+	}
 
 	httperr.RespondJSON(w, http.StatusOK, AdminLoginResponse{
 		AccessToken:  access,
-		RefreshToken: refresh,
+		RefreshToken: refreshPlain,
 		Admin:        admin,
 	})
 }

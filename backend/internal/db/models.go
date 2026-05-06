@@ -113,6 +113,19 @@ type OtpCode struct {
 	CreatedAt  time.Time      `json:"created_at"`
 }
 
+type RefreshToken struct {
+	ID          uuid.UUID        `json:"id"`
+	TokenHash   string           `json:"token_hash"`
+	CustomerID  nulls.NullUUID   `json:"customer_id"`
+	AdminID     nulls.NullUUID   `json:"admin_id"`
+	IssuedAt    time.Time        `json:"issued_at"`
+	ExpiresAt   time.Time        `json:"expires_at"`
+	RevokedAt   nulls.NullTime   `json:"revoked_at"`
+	RotatedToID nulls.NullUUID   `json:"rotated_to_id"`
+	UserAgent   nulls.NullString `json:"user_agent"`
+	IpAddress   nulls.NullString `json:"ip_address"`
+}
+
 type Setting struct {
 	Key              string          `json:"key"`
 	ValueJson        json.RawMessage `json:"value_json"`

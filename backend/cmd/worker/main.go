@@ -53,6 +53,7 @@ func main() {
 	log.Info().Msg("Worker heartbeat started - 60s loop")
 
 	lastBirthdayRun := time.Time{}
+	lastTokenCleanup := time.Time{}
 
 	runPoll := func() {
 		log.Info().Msg("Worker running polling loop")
@@ -71,6 +72,19 @@ func main() {
 			processBirthdays(ctxBg, queries)
 			cancelBg()
 			lastBirthdayRun = now
+		}
+
+		// Daily cleanup of expired refresh tokens at 04:00 ART
+		if now.Hour() == 4 && (lastTokenCleanup.IsZero() || lastTokenCleanup.Day() != now.Day()) {
+			log.Info().Msg("Running daily refresh token cleanup")
+			ctxClean, cancelClean := context.WithTimeout(context.Background(), 30*time.Second)
+			if err := queries.DeleteExpiredRefreshTokens(ctxClean); err != nil {
+				log.Error().Err(err).Msg("failed to cleanup expired refresh tokens")
+			} else {
+				log.Info().Msg("expired refresh tokens cleaned up")
+			}
+			cancelClean()
+			lastTokenCleanup = now
 		}
 	}
 

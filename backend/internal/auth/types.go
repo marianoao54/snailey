@@ -40,3 +40,13 @@ type AdminLoginResponse struct {
 	RefreshToken string `json:"refresh_token"`
 	Admin        any    `json:"admin"`
 }
+
+type RefreshPayload struct {
+	RefreshToken string `json:"refresh_token" validate:"required"`
+}
+
+type RefreshResponse struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	ExpiresIn    int    `json:"expires_in"` // seconds until access_token expires
+}

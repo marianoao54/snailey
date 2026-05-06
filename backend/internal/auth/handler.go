@@ -1,8 +1,10 @@
 package auth
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -12,6 +14,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/notifications"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
+	"github.com/rs/zerolog/log"
 )
 
 type Handler struct {
@@ -41,14 +44,16 @@ func NewHandler(
 }
 
 func (h *Handler) RegisterRoutes(r chi.Router) {
+	// Public routes (no auth required)
 	r.Post("/request-otp", h.RequestOTP)
 	r.Post("/verify-otp", h.VerifyOTP)
+	r.Post("/refresh", h.Refresh) // refresh token is in body, not Bearer JWT
 	r.Get("/.well-known/jwks.json", h.JWKS)
 
+	// Routes requiring a valid JWT
 	r.Group(func(r chi.Router) {
 		r.Use(AuthMiddleware(h.tokenSvc))
 		r.Post("/register", h.Register)
-		r.Post("/refresh", h.Refresh)
 
 		r.Group(func(r chi.Router) {
 			r.Use(RequireCustomer)
@@ -170,10 +175,14 @@ func (h *Handler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 
 	// Existing customer
 	access, _ := h.tokenSvc.GenerateCustomerToken(cust.ID)
-	refresh, _ := h.tokenSvc.GenerateRefreshToken()
+	refreshPlain, err := h.issueAndPersistRefreshToken(r, &cust.ID, nil)
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to create session", http.StatusInternalServerError)
+		return
+	}
 	httperr.RespondJSON(w, http.StatusOK, VerifyOTPResponse{
 		AccessToken:  access,
-		RefreshToken: refresh,
+		RefreshToken: refreshPlain,
 		Customer:     cust,
 		IsNew:        false,
 	})
@@ -215,18 +224,182 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	access, _ := h.tokenSvc.GenerateCustomerToken(cust.ID)
-	refresh, _ := h.tokenSvc.GenerateRefreshToken()
+	refreshPlain, err := h.issueAndPersistRefreshToken(r, &cust.ID, nil)
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to create session", http.StatusInternalServerError)
+		return
+	}
 
 	httperr.RespondJSON(w, http.StatusOK, RegisterResponse{
 		AccessToken:  access,
-		RefreshToken: refresh,
+		RefreshToken: refreshPlain,
 		Customer:     cust,
 	})
 }
 
+// refreshTokenTTL returns the configured TTL for refresh tokens.
+// Default: 720h (30 days) per spec §10.
+func refreshTokenTTL() time.Duration {
+	if v := os.Getenv("REFRESH_TOKEN_TTL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			return d
+		}
+	}
+	return 720 * time.Hour
+}
+
+// issueAndPersistRefreshToken generates a refresh token, hashes it, persists to DB,
+// and returns the plaintext for the client. Exactly one of customerID or adminID must be non-nil.
+func (h *Handler) issueAndPersistRefreshToken(r *http.Request, customerID *uuid.UUID, adminID *uuid.UUID) (string, error) {
+	plaintext, err := h.tokenSvc.GenerateRefreshToken()
+	if err != nil {
+		return "", err
+	}
+	hash := HashRefreshToken(plaintext)
+
+	id, _ := uuid.NewV7()
+	now := time.Now()
+
+	var custID nulls.NullUUID
+	var admID nulls.NullUUID
+	if customerID != nil {
+		custID = nulls.NewNullUUID(*customerID)
+	}
+	if adminID != nil {
+		admID = nulls.NewNullUUID(*adminID)
+	}
+
+	_, err = h.queries.CreateRefreshToken(r.Context(), db.CreateRefreshTokenParams{
+		ID:         id,
+		TokenHash:  hash,
+		CustomerID: custID,
+		AdminID:    admID,
+		IssuedAt:   now,
+		ExpiresAt:  now.Add(refreshTokenTTL()),
+		UserAgent:  nulls.NewNullString(r.UserAgent()),
+		IpAddress:  nulls.NewNullString(r.RemoteAddr),
+	})
+	if err != nil {
+		return "", err
+	}
+	return plaintext, nil
+}
+
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
-	// Simple stub for MVP
-	httperr.RespondJSON(w, http.StatusOK, map[string]string{"access_token": "new_token"})
+	var payload RefreshPayload
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		httperr.RespondError(w, err, "BAD_REQUEST", "Invalid body", http.StatusBadRequest)
+		return
+	}
+	if err := h.validate.Struct(payload); err != nil {
+		httperr.RespondError(w, err, "VALIDATION_FAILED", err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	hash := HashRefreshToken(payload.RefreshToken)
+
+	// 1. Try to find an active (non-revoked, non-expired) token
+	oldToken, err := h.queries.GetActiveRefreshTokenByHash(r.Context(), hash)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			// Token not found as active — check if it was ever issued (reuse detection)
+			h.handleInactiveRefreshToken(w, r, hash)
+			return
+		}
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Database error", http.StatusInternalServerError)
+		return
+	}
+
+	// 2. Generate new refresh token first (so rotated_to_id FK target exists)
+	newPlaintext, err := h.tokenSvc.GenerateRefreshToken()
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to generate token", http.StatusInternalServerError)
+		return
+	}
+	newHash := HashRefreshToken(newPlaintext)
+	newTokenID, _ := uuid.NewV7()
+	now := time.Now()
+
+	// 3. Generate new access token
+	var accessToken string
+
+	if oldToken.CustomerID.Valid {
+		cid := oldToken.CustomerID.UUID
+		accessToken, _ = h.tokenSvc.GenerateCustomerToken(cid)
+	} else if oldToken.AdminID.Valid {
+		aid := oldToken.AdminID.UUID
+		admin, adminErr := h.queries.GetAdminByID(r.Context(), aid)
+		role := "staff"
+		if adminErr == nil {
+			role = admin.Role
+		}
+		accessToken, _ = h.tokenSvc.GenerateAdminToken(aid, role)
+	}
+
+	// 4. Persist new refresh token (FK target must exist before RotateRefreshToken sets rotated_to_id)
+	_, err = h.queries.CreateRefreshToken(r.Context(), db.CreateRefreshTokenParams{
+		ID:         newTokenID,
+		TokenHash:  newHash,
+		CustomerID: oldToken.CustomerID,
+		AdminID:    oldToken.AdminID,
+		IssuedAt:   now,
+		ExpiresAt:  now.Add(refreshTokenTTL()),
+		UserAgent:  nulls.NewNullString(r.UserAgent()),
+		IpAddress:  nulls.NewNullString(r.RemoteAddr),
+	})
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to persist token", http.StatusInternalServerError)
+		return
+	}
+
+	// 5. Attempt rotation — WHERE revoked_at IS NULL serializes concurrent requests
+	rowsAffected, err := h.queries.RotateRefreshToken(r.Context(), db.RotateRefreshTokenParams{
+		ID:          oldToken.ID,
+		RotatedToID: nulls.NewNullUUID(newTokenID),
+	})
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to rotate token", http.StatusInternalServerError)
+		return
+	}
+	if rowsAffected == 0 {
+		// Another concurrent request already rotated this token — not theft, just a race.
+		// The new token we just created is orphaned — revoke it immediately.
+		_, _ = h.queries.RotateRefreshToken(r.Context(), db.RotateRefreshTokenParams{
+			ID:          newTokenID,
+			RotatedToID: nulls.NullUUID{}, // no successor
+		})
+		httperr.RespondError(w, nil, "TOKEN_ALREADY_ROTATED", "Token ya fue rotado, volvé a iniciar sesión", http.StatusUnauthorized)
+		return
+	}
+
+	httperr.RespondJSON(w, http.StatusOK, RefreshResponse{
+		AccessToken:  accessToken,
+		RefreshToken: newPlaintext,
+		ExpiresIn:    900, // 15 minutes
+	})
+}
+
+// handleInactiveRefreshToken checks whether a token was revoked (potential theft)
+// or simply never existed.
+func (h *Handler) handleInactiveRefreshToken(w http.ResponseWriter, r *http.Request, hash string) {
+	old, err := h.queries.GetRefreshTokenByHashIncludingRevoked(r.Context(), hash)
+	if err != nil {
+		// Token never existed at all
+		httperr.RespondError(w, nil, "INVALID_REFRESH_TOKEN", "Token inválido", http.StatusUnauthorized)
+		return
+	}
+
+	// Token exists but is revoked — this is potential token theft.
+	// Revoke ALL tokens for the affected subject.
+	if old.CustomerID.Valid {
+		log.Warn().Str("customer_id", old.CustomerID.UUID.String()).Msg("refresh token reuse detected — revoking all customer tokens")
+		_ = h.queries.RevokeAllRefreshTokensForCustomer(r.Context(), old.CustomerID)
+	} else if old.AdminID.Valid {
+		log.Warn().Str("admin_id", old.AdminID.UUID.String()).Msg("refresh token reuse detected — revoking all admin tokens")
+		_ = h.queries.RevokeAllRefreshTokensForAdmin(r.Context(), old.AdminID)
+	}
+
+	httperr.RespondError(w, nil, "REFRESH_TOKEN_REUSED", "Sesión comprometida — todas las sesiones fueron revocadas", http.StatusUnauthorized)
 }
 
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {

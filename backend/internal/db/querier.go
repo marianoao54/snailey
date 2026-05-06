@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 type Querier interface {
@@ -26,13 +27,16 @@ type Querier interface {
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateNotificationJob(ctx context.Context, arg CreateNotificationJobParams) (NotificationJob, error)
 	CreateOTP(ctx context.Context, arg CreateOTPParams) (OtpCode, error)
+	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateTable(ctx context.Context, arg CreateTableParams) (Table, error)
 	CreateTier(ctx context.Context, arg CreateTierParams) (Tier, error)
 	CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error)
 	DeleteEvent(ctx context.Context, id uuid.UUID) error
+	DeleteExpiredRefreshTokens(ctx context.Context) error
 	DeleteTable(ctx context.Context, id uuid.UUID) error
 	DeleteTier(ctx context.Context, id uuid.UUID) error
 	DeleteTransaction(ctx context.Context, id uuid.UUID) error
+	GetActiveRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetAdminByEmail(ctx context.Context, email string) (Admin, error)
 	GetAdminByID(ctx context.Context, id uuid.UUID) (Admin, error)
 	GetAllEvents(ctx context.Context) ([]Event, error)
@@ -49,6 +53,7 @@ type Querier interface {
 	GetEventByID(ctx context.Context, id uuid.UUID) (Event, error)
 	GetLatestOTP(ctx context.Context, arg GetLatestOTPParams) (OtpCode, error)
 	GetPendingNotificationJobs(ctx context.Context, arg GetPendingNotificationJobsParams) ([]GetPendingNotificationJobsRow, error)
+	GetRefreshTokenByHashIncludingRevoked(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetSetting(ctx context.Context, key string) (Setting, error)
 	GetTableByID(ctx context.Context, id uuid.UUID) (Table, error)
 	GetTableByToken(ctx context.Context, qrToken string) (Table, error)
@@ -65,6 +70,9 @@ type Querier interface {
 	ListCustomersNoTier(ctx context.Context, arg ListCustomersNoTierParams) ([]Customer, error)
 	ListTables(ctx context.Context) ([]Table, error)
 	RedeemCoupon(ctx context.Context, id uuid.UUID) (Coupon, error)
+	RevokeAllRefreshTokensForAdmin(ctx context.Context, adminID nulls.NullUUID) error
+	RevokeAllRefreshTokensForCustomer(ctx context.Context, customerID nulls.NullUUID) error
+	RotateRefreshToken(ctx context.Context, arg RotateRefreshTokenParams) (int64, error)
 	UpdateCustomer(ctx context.Context, arg UpdateCustomerParams) (Customer, error)
 	UpdateCustomerFCMToken(ctx context.Context, arg UpdateCustomerFCMTokenParams) error
 	UpdateCustomerTier(ctx context.Context, arg UpdateCustomerTierParams) error

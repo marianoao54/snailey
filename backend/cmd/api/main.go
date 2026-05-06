@@ -42,7 +42,7 @@ func main() {
 	waSvc := notifications.NewWhatsAppService(os.Getenv("USE_WHATSAPP_OTP") == "true")
 
 	authHandler := auth.NewHandler(queries, tokenSvc, otpSvc, emailSvc, waSvc)
-	adminAuthHandler := auth.NewAdminHandler(queries, tokenSvc)
+	adminAuthHandler := auth.NewAdminHandler(queries, tokenSvc, authHandler)
 
 	tiersSvc := tiers.NewService(queries)
 	tiersHandler := tiers.NewHandler(queries)

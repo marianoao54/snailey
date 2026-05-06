@@ -4,8 +4,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -159,6 +161,14 @@ func (s *TokenService) GenerateRefreshToken() (string, error) {
 		return "", err
 	}
 	return base64.URLEncoding.EncodeToString(b), nil
+}
+
+// HashRefreshToken returns the SHA-256 hex digest of a plaintext refresh token.
+// SHA-256 is sufficient (no key stretching needed) because refresh tokens are
+// 256-bit random values — brute force is computationally infeasible.
+func HashRefreshToken(plaintext string) string {
+	h := sha256.Sum256([]byte(plaintext))
+	return hex.EncodeToString(h[:])
 }
 
 func (s *TokenService) VerifyToken(tokenString string) (*CustomClaims, error) {

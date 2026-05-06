@@ -5,10 +5,10 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/auth"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 type Handler struct {
@@ -51,7 +51,7 @@ func (h *Handler) UpdateSetting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	adminID := uuid.NullUUID{UUID: *adminClaims.AdminID, Valid: true}
+	adminID := nulls.NewNullUUID(*adminClaims.AdminID)
 
 	val := []byte(payload.ValueJSON)
 

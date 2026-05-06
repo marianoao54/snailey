@@ -7,10 +7,10 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 const createCoupon = `-- name: CreateCoupon :one
@@ -80,8 +80,8 @@ WHERE EXTRACT(MONTH FROM birthday) = EXTRACT(MONTH FROM now())
 `
 
 type GetCustomersWithBirthdayTodayRow struct {
-	ID       uuid.UUID      `json:"id"`
-	FcmToken sql.NullString `json:"fcm_token"`
+	ID       uuid.UUID        `json:"id"`
+	FcmToken nulls.NullString `json:"fcm_token"`
 }
 
 func (q *Queries) GetCustomersWithBirthdayToday(ctx context.Context) ([]GetCustomersWithBirthdayTodayRow, error) {

@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/notifications"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 type Handler struct {
@@ -198,7 +198,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	id, _ := uuid.NewV7()
 
-	email := sql.NullString{String: payload.Email, Valid: payload.Email != ""}
+	email := nulls.NewNullString(payload.Email)
 	// TODO: parse birthday
 
 	cust, err := h.queries.CreateCustomer(r.Context(), db.CreateCustomerParams{
@@ -206,7 +206,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		Phone:     claims.Subject,
 		Email:     email,
 		FirstName: payload.FirstName,
-		LastName:  sql.NullString{String: payload.LastName, Valid: payload.LastName != ""},
+		LastName:  nulls.NewNullString(payload.LastName),
 		Locale:    "es_AR",
 	})
 	if err != nil {
@@ -256,7 +256,7 @@ func (h *Handler) UpdateFCM(w http.ResponseWriter, r *http.Request) {
 
 	err := h.queries.UpdateCustomerFCMToken(r.Context(), db.UpdateCustomerFCMTokenParams{
 		ID:       *claims.CustomerID,
-		FcmToken: sql.NullString{String: payload.FCMToken, Valid: payload.FCMToken != ""},
+		FcmToken: nulls.NewNullString(payload.FCMToken),
 	})
 	if err != nil {
 		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to update FCM token", http.StatusInternalServerError)

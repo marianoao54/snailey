@@ -1,7 +1,6 @@
 package tiers
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/auth"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 type Handler struct {
@@ -71,8 +71,8 @@ func (h *Handler) CreateTier(w http.ResponseWriter, r *http.Request) {
 		Slug:           payload.Slug,
 		PointsRequired: payload.PointsRequired,
 		SortOrder:      payload.SortOrder,
-		ImageUrl:       sql.NullString{String: payload.ImageURL, Valid: payload.ImageURL != ""},
-		Description:    sql.NullString{String: payload.Description, Valid: payload.Description != ""},
+		ImageUrl:       nulls.NewNullString(payload.ImageURL),
+		Description:    nulls.NewNullString(payload.Description),
 		BenefitsJson:   benefits,
 	})
 	if err != nil {
@@ -108,8 +108,8 @@ func (h *Handler) UpdateTier(w http.ResponseWriter, r *http.Request) {
 		Slug:           payload.Slug,
 		PointsRequired: payload.PointsRequired,
 		SortOrder:      payload.SortOrder,
-		ImageUrl:       sql.NullString{String: payload.ImageURL, Valid: payload.ImageURL != ""},
-		Description:    sql.NullString{String: payload.Description, Valid: payload.Description != ""},
+		ImageUrl:       nulls.NewNullString(payload.ImageURL),
+		Description:    nulls.NewNullString(payload.Description),
 		BenefitsJson:   benefits,
 	})
 	if err != nil {

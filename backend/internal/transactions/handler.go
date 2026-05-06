@@ -1,7 +1,6 @@
 package transactions
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/auth"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/tiers"
 )
 
@@ -64,7 +64,7 @@ func (h *Handler) CreateTransaction(w http.ResponseWriter, r *http.Request) {
 
 	id, _ := uuid.NewV7()
 
-	adminID := uuid.NullUUID{UUID: *adminClaims.AdminID, Valid: true}
+	adminID := nulls.NewNullUUID(*adminClaims.AdminID)
 
 	tx, err := h.queries.CreateTransaction(r.Context(), db.CreateTransactionParams{
 		ID:                  id,
@@ -72,8 +72,8 @@ func (h *Handler) CreateTransaction(w http.ResponseWriter, r *http.Request) {
 		AmountCents:         payload.AmountCents,
 		PointsEarned:        pointsEarned,
 		Source:              payload.Source,
-		ReferenceExternalID: sql.NullString{String: payload.ReferenceExternalID, Valid: payload.ReferenceExternalID != ""},
-		Notes:               sql.NullString{String: payload.Notes, Valid: payload.Notes != ""},
+		ReferenceExternalID: nulls.NewNullString(payload.ReferenceExternalID),
+		Notes:               nulls.NewNullString(payload.Notes),
 		CreatedByAdminID:    adminID,
 	})
 	if err != nil {

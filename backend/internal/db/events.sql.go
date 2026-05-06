@@ -7,10 +7,10 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 const createEvent = `-- name: CreateEvent :one
@@ -23,12 +23,12 @@ RETURNING id, title, description, date, image_url, required_tier_id, created_at,
 `
 
 type CreateEventParams struct {
-	ID             uuid.UUID      `json:"id"`
-	Title          string         `json:"title"`
-	Description    sql.NullString `json:"description"`
-	Date           time.Time      `json:"date"`
-	ImageUrl       sql.NullString `json:"image_url"`
-	RequiredTierID uuid.NullUUID  `json:"required_tier_id"`
+	ID             uuid.UUID        `json:"id"`
+	Title          string           `json:"title"`
+	Description    nulls.NullString `json:"description"`
+	Date           time.Time        `json:"date"`
+	ImageUrl       nulls.NullString `json:"image_url"`
+	RequiredTierID nulls.NullUUID   `json:"required_tier_id"`
 }
 
 func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error) {
@@ -134,12 +134,12 @@ RETURNING id, title, description, date, image_url, required_tier_id, created_at,
 `
 
 type UpdateEventParams struct {
-	ID             uuid.UUID      `json:"id"`
-	Title          string         `json:"title"`
-	Description    sql.NullString `json:"description"`
-	Date           time.Time      `json:"date"`
-	ImageUrl       sql.NullString `json:"image_url"`
-	RequiredTierID uuid.NullUUID  `json:"required_tier_id"`
+	ID             uuid.UUID        `json:"id"`
+	Title          string           `json:"title"`
+	Description    nulls.NullString `json:"description"`
+	Date           time.Time        `json:"date"`
+	ImageUrl       nulls.NullString `json:"image_url"`
+	RequiredTierID nulls.NullUUID   `json:"required_tier_id"`
 }
 
 func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event, error) {

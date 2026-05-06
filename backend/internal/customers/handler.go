@@ -1,7 +1,6 @@
 package customers
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/auth"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/sqlc-dev/pqtype"
 )
 
@@ -57,7 +57,7 @@ func (h *Handler) ListCustomers(w http.ResponseWriter, r *http.Request) {
 		}
 		customers, err = h.queries.ListCustomersByTier(r.Context(), db.ListCustomersByTierParams{
 			Column1: search,
-			TierID:  uuid.NullUUID{UUID: tierID, Valid: true},
+			TierID:  nulls.NullUUID{UUID: tierID, Valid: true},
 			Limit:   limit,
 		})
 	default:
@@ -116,19 +116,20 @@ func (h *Handler) CreateCustomer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id, _ := uuid.NewV7()
-	var birthday sql.NullTime
+	var birthday nulls.NullTime
 	if payload.Birthday != "" {
 		if t, err := time.Parse("2006-01-02", payload.Birthday); err == nil {
-			birthday = sql.NullTime{Time: t, Valid: true}
+			birthday.Time = t
+			birthday.Valid = true
 		}
 	}
 
 	cust, err := h.queries.CreateCustomer(r.Context(), db.CreateCustomerParams{
 		ID:        id,
 		Phone:     payload.Phone,
-		Email:     sql.NullString{String: payload.Email, Valid: payload.Email != ""},
+		Email:     nulls.NewNullString(payload.Email),
 		FirstName: payload.FirstName,
-		LastName:  sql.NullString{String: payload.LastName, Valid: payload.LastName != ""},
+		LastName:  nulls.NewNullString(payload.LastName),
 		Birthday:  birthday,
 		Locale:    "es_AR",
 	})
@@ -155,18 +156,19 @@ func (h *Handler) UpdateCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var birthday sql.NullTime
+	var birthday nulls.NullTime
 	if payload.Birthday != "" {
 		if t, err := time.Parse("2006-01-02", payload.Birthday); err == nil {
-			birthday = sql.NullTime{Time: t, Valid: true}
+			birthday.Time = t
+			birthday.Valid = true
 		}
 	}
 
 	cust, err := h.queries.UpdateCustomer(r.Context(), db.UpdateCustomerParams{
 		ID:        id,
 		FirstName: payload.FirstName,
-		LastName:  sql.NullString{String: payload.LastName, Valid: payload.LastName != ""},
-		Email:     sql.NullString{String: payload.Email, Valid: payload.Email != ""},
+		LastName:  nulls.NewNullString(payload.LastName),
+		Email:     nulls.NewNullString(payload.Email),
 		Birthday:  birthday,
 	})
 	if err != nil {
@@ -232,7 +234,7 @@ func (h *Handler) AdjustPoints(w http.ResponseWriter, r *http.Request) {
 	})
 	_, _ = h.queries.CreateAuditLog(r.Context(), db.CreateAuditLogParams{
 		ID:         auditID,
-		AdminID:    uuid.NullUUID{UUID: *adminClaims.AdminID, Valid: true},
+		AdminID:    nulls.NewNullUUID(*adminClaims.AdminID),
 		Action:     "adjust_points",
 		EntityType: "customer",
 		EntityID:   id,

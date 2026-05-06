@@ -11,3 +11,34 @@ sql:
         emit_prepared_queries: false
         emit_interface: true
         emit_exact_table_names: false
+        overrides:
+          - db_type: "text"
+            nullable: true
+            go_type:
+              import: "github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
+              type: "NullString"
+          - db_type: "varchar"
+            nullable: true
+            go_type:
+              import: "github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
+              type: "NullString"
+          - db_type: "timestamptz"
+            nullable: true
+            go_type:
+              import: "github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
+              type: "NullTime"
+          - db_type: "timestamp"
+            nullable: true
+            go_type:
+              import: "github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
+              type: "NullTime"
+          - db_type: "uuid"
+            nullable: true
+            go_type:
+              import: "github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
+              type: "NullUUID"
+          - db_type: "date"
+            nullable: true
+            go_type:
+              import: "github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
+              type: "NullTime"

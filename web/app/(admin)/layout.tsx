@@ -28,9 +28,13 @@ function Breadcrumb() {
 
   if (segments.length === 0) return null;
 
+  // UUID regex to detect dynamic [id] segments
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
   const crumbs = segments.map((seg, i) => {
     const href = "/" + segments.slice(0, i + 1).join("/");
-    const label = breadcrumbLabels[seg] || seg;
+    const isUUID = uuidRegex.test(seg);
+    const label = isUUID ? "Detalle" : (breadcrumbLabels[seg] || seg);
     const isLast = i === segments.length - 1;
 
     return (

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	_ "github.com/lib/pq"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 func main() {
@@ -26,7 +27,7 @@ func main() {
 	ctx := context.Background()
 
 	// Add default setting
-	adminId := uuid.NullUUID{Valid: false}
+	adminId := nulls.NullUUID{Valid: false}
 	_, err = queries.UpsertSetting(ctx, db.UpsertSettingParams{
 		Key:              "points_per_ars",
 		ValueJson:        []byte("1"),
@@ -66,7 +67,7 @@ func main() {
 			Slug:           t.Slug,
 			PointsRequired: t.PointsRequired,
 			SortOrder:      t.SortOrder,
-			ImageUrl:       sql.NullString{String: imageUrl, Valid: true},
+			ImageUrl:       nulls.NewNullStringValid(imageUrl),
 			BenefitsJson:   []byte("[]"),
 		})
 		if err != nil {

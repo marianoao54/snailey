@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 const createBenefitClaim = `-- name: CreateBenefitClaim :one
@@ -21,11 +22,11 @@ RETURNING id, customer_id, benefit_type, reference_id, scanned_by_admin_id, crea
 `
 
 type CreateBenefitClaimParams struct {
-	ID               uuid.UUID     `json:"id"`
-	CustomerID       uuid.UUID     `json:"customer_id"`
-	BenefitType      string        `json:"benefit_type"`
-	ReferenceID      uuid.NullUUID `json:"reference_id"`
-	ScannedByAdminID uuid.UUID     `json:"scanned_by_admin_id"`
+	ID               uuid.UUID      `json:"id"`
+	CustomerID       uuid.UUID      `json:"customer_id"`
+	BenefitType      string         `json:"benefit_type"`
+	ReferenceID      nulls.NullUUID `json:"reference_id"`
+	ScannedByAdminID uuid.UUID      `json:"scanned_by_admin_id"`
 }
 
 func (q *Queries) CreateBenefitClaim(ctx context.Context, arg CreateBenefitClaimParams) (BenefitClaim, error) {

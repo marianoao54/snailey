@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/rs/zerolog/log"
 )
 
@@ -29,7 +30,7 @@ func (s *Service) RecomputeTier(ctx context.Context, customerID uuid.UUID) error
 		return err
 	}
 
-	tierID := uuid.NullUUID{UUID: tier.ID, Valid: true}
+	tierID := nulls.NewNullUUID(tier.ID)
 
 	if cust.TierID != tierID {
 		err = s.queries.UpdateCustomerTier(ctx, db.UpdateCustomerTierParams{

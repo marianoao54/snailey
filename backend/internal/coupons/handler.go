@@ -11,6 +11,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/auth"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/sqlc-dev/pqtype"
 )
 
@@ -116,7 +117,7 @@ func (h *Handler) AdminIssueCoupon(w http.ResponseWriter, r *http.Request) {
 	})
 	_, _ = h.queries.CreateNotificationJob(r.Context(), db.CreateNotificationJobParams{
 		ID:          jobID,
-		CustomerID:  uuid.NullUUID{UUID: custID, Valid: true},
+		CustomerID:  nulls.NewNullUUID(custID),
 		JobType:     "coupon_issued", // Let worker handle this
 		Payload:     pqtype.NullRawMessage{RawMessage: payloadJSON, Valid: true},
 		ScheduledAt: time.Now(),
@@ -168,13 +169,12 @@ func (h *Handler) AdminValidateCoupon(w http.ResponseWriter, r *http.Request) {
 
 	// Register benefit claim
 	claimID, _ := uuid.NewV7()
-	adminUUID := uuid.NullUUID{UUID: *adminClaims.AdminID, Valid: true}
 	claim, _ := h.queries.CreateBenefitClaim(r.Context(), db.CreateBenefitClaimParams{
 		ID:               claimID,
 		CustomerID:       coupon.CustomerID,
 		BenefitType:      "coupon_" + coupon.RewardType,
-		ReferenceID:      uuid.NullUUID{UUID: coupon.ID, Valid: true},
-		ScannedByAdminID: adminUUID.UUID,
+		ReferenceID:      nulls.NewNullUUID(coupon.ID),
+		ScannedByAdminID: *adminClaims.AdminID,
 	})
 
 	httperr.RespondJSON(w, http.StatusOK, map[string]interface{}{

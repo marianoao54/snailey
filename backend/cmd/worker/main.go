@@ -11,6 +11,7 @@ import (
 	_ "github.com/lib/pq"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/notifications"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/sqlc-dev/pqtype"
@@ -113,7 +114,7 @@ func processBirthdays(ctx context.Context, q *db.Queries) {
 		})
 		_, _ = q.CreateNotificationJob(ctx, db.CreateNotificationJobParams{
 			ID:          jobID,
-			CustomerID:  github_uuid.NullUUID{UUID: c.ID, Valid: true},
+			CustomerID:  nulls.NullUUID{UUID: c.ID, Valid: true},
 			JobType:     "birthday",
 			Payload:     pqtype.NullRawMessage{RawMessage: payloadJSON, Valid: true},
 			ScheduledAt: time.Now(),

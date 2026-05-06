@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/sqlc-dev/pqtype"
 )
 
@@ -23,7 +24,7 @@ RETURNING id, admin_id, action, entity_type, entity_id, before_json, after_json,
 
 type CreateAuditLogParams struct {
 	ID         uuid.UUID             `json:"id"`
-	AdminID    uuid.NullUUID         `json:"admin_id"`
+	AdminID    nulls.NullUUID        `json:"admin_id"`
 	Action     string                `json:"action"`
 	EntityType string                `json:"entity_type"`
 	EntityID   uuid.UUID             `json:"entity_id"`

@@ -86,15 +86,16 @@ Phase B1b pending — Frontend customers pages.
 - **[2026-05-06] B1.5: Audit de seguridad de rutas admin.** Detectada 1 ruta vulnerable: checkins handler registraba 4 rutas admin de tables (/admin/tables) bajo RegisterRoutes en /v1 level, bypass del grupo protegido AuthMiddleware+RequireAdmin. Fix: mover a RegisterAdminRoutes y registrar bajo el grupo admin en main.go. Creado RequireSuperAdmin middleware (role check). 7 tests de seguridad agregados y pasando.
 - **[2026-05-06] B1b: Frontend Clientes completado.** 3 pantallas: lista con search/filter, perfil con 4 tabs (datos, transacciones, check-ins, cupones), formulario de creación. API proxy routes creadas en /api/customers y /api/coupons para evitar CORS en llamadas client-side. Dependencias: date-fns, sonner. Toaster agregado al admin layout.
 - **[2026-05-06] Repo inicializado con git por Mariano.** Workflow ahora incluye commits incrementales por feature con Conventional Commits. Initial commit: 188 archivos / 14.646 líneas. .gitignore protegiendo node_modules, builds, .env, secretos. No pusheado a GitHub todavía.
+- **[2026-05-06] Fix triple: UTF-8 charset, custom nullable JSON types, breadcrumb UUID.** (1) Content-Type header en RespondJSON ahora incluye `charset=utf-8`. (2) Creado paquete `internal/nulls` con NullString/NullTime/NullUUID que serializan a JSON como valor directo o null. sqlc.yaml configurado con overrides para usar estos tipos. Convenience constructors: NewNullString, NewNullUUID, NewNullTime, EmptyNullUUID. Todos los handlers migrados. (3) Breadcrumb en layout.tsx detecta UUIDs y muestra "Detalle" en su lugar. (4) Datos corruptos en DB corregidos manualmente (Ana María García, Carlos López).
 
 ## TECH_DEBT
 - Backend Go devuelve `null` en vez de `[]` para slices vacías (events, transactions). Ideal: agregar helper `respondJSONSlice` que convierta `nil` → `[]` a nivel backend para evitar que cada frontend tenga que hacer null coalescing.
 - `backend/cmd/genhash/main.go` — utilidad temporal para generar hashes bcrypt. Se puede eliminar cuando no se necesite más.
 - Tiers seeding no se ejecuta automáticamente. El binario `seed` no está incluido en el Dockerfile del backend. Considerar agregar un step de seed al entrypoint o al Makefile.
 - **[2026-05-06] [PRIORIDAD MEDIA] Módulo internal/admins/ no existe en backend.** Spec §8.2 define pantalla "Administradores (superadmin only)" para CRUD de cuentas admin. Mientras no exista, la gestión de admins se hace vía SQL crudo o seed. Implementar antes de incorporar staff adicional al sistema. Cuando se implemente, todas las rutas deben usar RequireSuperAdmin.
-- **[2026-05-06] [PRIORIDAD BAJA] Go sql.NullString serializa como {"String":"...","Valid":true} en JSON.** Frontend necesita helper `unwrap()` para extraer valores. Ideal: agregar MarshalJSON custom en los modelos Go para devolver string o null directamente.
-- **[2026-05-06] [PRIORIDAD BAJA] Encoding UTF-8 en nombres con acentos.** Los caracteres acentuados (í, ó, ú) se muestran como diamantes (◆) en la UI. Probablemente el backend Go no envía `Content-Type: application/json; charset=utf-8` sino solo `application/json`. Verificar y agregar charset.
-- **[2026-05-06] [PRIORIDAD BAJA] Breadcrumb muestra UUID para customer detail.** El layout Breadcrumb usa segmentos de URL como labels. Para /admin/customers/[id], muestra el UUID literal. Mejorar con un fetch del nombre o pasando metadata via searchParams.
+- ~~**[2026-05-06] [RESUELTO] Go sql.NullString serializa como {"String":"...","Valid":true} en JSON.**~~ Fix: paquete `internal/nulls` con MarshalJSON custom + sqlc overrides.
+- ~~**[2026-05-06] [RESUELTO] Encoding UTF-8 en nombres con acentos.**~~ Fix: Content-Type con charset=utf-8 + datos DB corregidos.
+- ~~**[2026-05-06] [RESUELTO] Breadcrumb muestra UUID para customer detail.**~~ Fix: regex de UUID en layout.tsx muestra "Detalle".
 
 ## Open BLOCKERs
 - None

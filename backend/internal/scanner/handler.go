@@ -9,6 +9,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/auth"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 type Handler struct {
@@ -71,14 +72,13 @@ func (h *Handler) ScanQR(w http.ResponseWriter, r *http.Request) {
 	// 3. (Optional) Check benefits or tier restrictions.
 	// For M3 MVP, any valid QR just gets registered as a generic scan.
 	claimID, _ := uuid.NewV7()
-	adminUUID := uuid.NullUUID{UUID: *adminClaims.AdminID, Valid: true}
 
 	claim, err := h.queries.CreateBenefitClaim(r.Context(), db.CreateBenefitClaimParams{
 		ID:               claimID,
 		CustomerID:       customerID,
-		BenefitType:      "generic_scan", // In M4 we can read this from event or QR payload
-		ReferenceID:      uuid.NullUUID{},
-		ScannedByAdminID: adminUUID.UUID, // Note: the query uses UUID directly, not NullUUID based on schema
+		BenefitType:      "generic_scan",
+		ReferenceID:      nulls.EmptyNullUUID(),
+		ScannedByAdminID: *adminClaims.AdminID,
 	})
 
 	if err != nil {

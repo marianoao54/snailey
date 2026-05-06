@@ -9,7 +9,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 const getAllSettings = `-- name: GetAllSettings :many
@@ -75,7 +75,7 @@ RETURNING key, value_json, updated_at, updated_by_admin_id
 type UpsertSettingParams struct {
 	Key              string          `json:"key"`
 	ValueJson        json.RawMessage `json:"value_json"`
-	UpdatedByAdminID uuid.NullUUID   `json:"updated_by_admin_id"`
+	UpdatedByAdminID nulls.NullUUID  `json:"updated_by_admin_id"`
 }
 
 func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) (Setting, error) {

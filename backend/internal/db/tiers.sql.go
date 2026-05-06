@@ -7,10 +7,10 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 const createTier = `-- name: CreateTier :one
@@ -23,14 +23,14 @@ RETURNING id, name, slug, points_required, sort_order, image_url, description, b
 `
 
 type CreateTierParams struct {
-	ID             uuid.UUID       `json:"id"`
-	Name           string          `json:"name"`
-	Slug           string          `json:"slug"`
-	PointsRequired int64           `json:"points_required"`
-	SortOrder      int32           `json:"sort_order"`
-	ImageUrl       sql.NullString  `json:"image_url"`
-	Description    sql.NullString  `json:"description"`
-	BenefitsJson   json.RawMessage `json:"benefits_json"`
+	ID             uuid.UUID        `json:"id"`
+	Name           string           `json:"name"`
+	Slug           string           `json:"slug"`
+	PointsRequired int64            `json:"points_required"`
+	SortOrder      int32            `json:"sort_order"`
+	ImageUrl       nulls.NullString `json:"image_url"`
+	Description    nulls.NullString `json:"description"`
+	BenefitsJson   json.RawMessage  `json:"benefits_json"`
 }
 
 func (q *Queries) CreateTier(ctx context.Context, arg CreateTierParams) (Tier, error) {
@@ -186,10 +186,10 @@ WHERE id = $1
 `
 
 type UpdateCustomerTierParams struct {
-	ID             uuid.UUID     `json:"id"`
-	TierID         uuid.NullUUID `json:"tier_id"`
-	CurrentPoints  int64         `json:"current_points"`
-	LifetimePoints int64         `json:"lifetime_points"`
+	ID             uuid.UUID      `json:"id"`
+	TierID         nulls.NullUUID `json:"tier_id"`
+	CurrentPoints  int64          `json:"current_points"`
+	LifetimePoints int64          `json:"lifetime_points"`
 }
 
 func (q *Queries) UpdateCustomerTier(ctx context.Context, arg UpdateCustomerTierParams) error {
@@ -217,14 +217,14 @@ RETURNING id, name, slug, points_required, sort_order, image_url, description, b
 `
 
 type UpdateTierParams struct {
-	ID             uuid.UUID       `json:"id"`
-	Name           string          `json:"name"`
-	Slug           string          `json:"slug"`
-	PointsRequired int64           `json:"points_required"`
-	SortOrder      int32           `json:"sort_order"`
-	ImageUrl       sql.NullString  `json:"image_url"`
-	Description    sql.NullString  `json:"description"`
-	BenefitsJson   json.RawMessage `json:"benefits_json"`
+	ID             uuid.UUID        `json:"id"`
+	Name           string           `json:"name"`
+	Slug           string           `json:"slug"`
+	PointsRequired int64            `json:"points_required"`
+	SortOrder      int32            `json:"sort_order"`
+	ImageUrl       nulls.NullString `json:"image_url"`
+	Description    nulls.NullString `json:"description"`
+	BenefitsJson   json.RawMessage  `json:"benefits_json"`
 }
 
 func (q *Queries) UpdateTier(ctx context.Context, arg UpdateTierParams) (Tier, error) {

@@ -1,7 +1,6 @@
 package events
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 type Handler struct {
@@ -57,19 +57,19 @@ func (h *Handler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	id, _ := uuid.NewV7()
 
-	tierID := uuid.NullUUID{}
+	tierID := nulls.NullUUID{}
 	if payload.RequiredTierID != "" {
 		if tID, err := uuid.Parse(payload.RequiredTierID); err == nil {
-			tierID = uuid.NullUUID{UUID: tID, Valid: true}
+			tierID = nulls.NullUUID{UUID: tID, Valid: true}
 		}
 	}
 
 	ev, err := h.queries.CreateEvent(r.Context(), db.CreateEventParams{
 		ID:             id,
 		Title:          payload.Title,
-		Description:    sql.NullString{String: payload.Description, Valid: payload.Description != ""},
+		Description:    nulls.NewNullString(payload.Description),
 		Date:           payload.Date,
-		ImageUrl:       sql.NullString{String: payload.ImageURL, Valid: payload.ImageURL != ""},
+		ImageUrl:       nulls.NewNullString(payload.ImageURL),
 		RequiredTierID: tierID,
 	})
 	if err != nil {
@@ -94,19 +94,19 @@ func (h *Handler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tierID := uuid.NullUUID{}
+	tierID := nulls.NullUUID{}
 	if payload.RequiredTierID != "" {
 		if tID, err := uuid.Parse(payload.RequiredTierID); err == nil {
-			tierID = uuid.NullUUID{UUID: tID, Valid: true}
+			tierID = nulls.NullUUID{UUID: tID, Valid: true}
 		}
 	}
 
 	ev, err := h.queries.UpdateEvent(r.Context(), db.UpdateEventParams{
 		ID:             id,
 		Title:          payload.Title,
-		Description:    sql.NullString{String: payload.Description, Valid: payload.Description != ""},
+		Description:    nulls.NewNullString(payload.Description),
 		Date:           payload.Date,
-		ImageUrl:       sql.NullString{String: payload.ImageURL, Valid: payload.ImageURL != ""},
+		ImageUrl:       nulls.NewNullString(payload.ImageURL),
 		RequiredTierID: tierID,
 	})
 	if err != nil {

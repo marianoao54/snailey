@@ -5,11 +5,11 @@
 package db
 
 import (
-	"database/sql"
 	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/sqlc-dev/pqtype"
 )
 
@@ -25,7 +25,7 @@ type Admin struct {
 
 type AuditLog struct {
 	ID         uuid.UUID             `json:"id"`
-	AdminID    uuid.NullUUID         `json:"admin_id"`
+	AdminID    nulls.NullUUID        `json:"admin_id"`
 	Action     string                `json:"action"`
 	EntityType string                `json:"entity_type"`
 	EntityID   uuid.UUID             `json:"entity_id"`
@@ -35,12 +35,12 @@ type AuditLog struct {
 }
 
 type BenefitClaim struct {
-	ID               uuid.UUID     `json:"id"`
-	CustomerID       uuid.UUID     `json:"customer_id"`
-	BenefitType      string        `json:"benefit_type"`
-	ReferenceID      uuid.NullUUID `json:"reference_id"`
-	ScannedByAdminID uuid.UUID     `json:"scanned_by_admin_id"`
-	CreatedAt        time.Time     `json:"created_at"`
+	ID               uuid.UUID      `json:"id"`
+	CustomerID       uuid.UUID      `json:"customer_id"`
+	BenefitType      string         `json:"benefit_type"`
+	ReferenceID      nulls.NullUUID `json:"reference_id"`
+	ScannedByAdminID uuid.UUID      `json:"scanned_by_admin_id"`
+	CreatedAt        time.Time      `json:"created_at"`
 }
 
 type Checkin struct {
@@ -62,62 +62,62 @@ type Coupon struct {
 }
 
 type Customer struct {
-	ID             uuid.UUID      `json:"id"`
-	Phone          string         `json:"phone"`
-	Email          sql.NullString `json:"email"`
-	FirstName      string         `json:"first_name"`
-	LastName       sql.NullString `json:"last_name"`
-	Birthday       sql.NullTime   `json:"birthday"`
-	CurrentPoints  int64          `json:"current_points"`
-	LifetimePoints int64          `json:"lifetime_points"`
-	VisitCount     int32          `json:"visit_count"`
-	FcmToken       sql.NullString `json:"fcm_token"`
-	Locale         string         `json:"locale"`
-	CreatedAt      time.Time      `json:"created_at"`
-	UpdatedAt      time.Time      `json:"updated_at"`
-	LastVisitAt    sql.NullTime   `json:"last_visit_at"`
-	TierID         uuid.NullUUID  `json:"tier_id"`
+	ID             uuid.UUID        `json:"id"`
+	Phone          string           `json:"phone"`
+	Email          nulls.NullString `json:"email"`
+	FirstName      string           `json:"first_name"`
+	LastName       nulls.NullString `json:"last_name"`
+	Birthday       nulls.NullTime   `json:"birthday"`
+	CurrentPoints  int64            `json:"current_points"`
+	LifetimePoints int64            `json:"lifetime_points"`
+	VisitCount     int32            `json:"visit_count"`
+	FcmToken       nulls.NullString `json:"fcm_token"`
+	Locale         string           `json:"locale"`
+	CreatedAt      time.Time        `json:"created_at"`
+	UpdatedAt      time.Time        `json:"updated_at"`
+	LastVisitAt    nulls.NullTime   `json:"last_visit_at"`
+	TierID         nulls.NullUUID   `json:"tier_id"`
 }
 
 type Event struct {
-	ID             uuid.UUID      `json:"id"`
-	Title          string         `json:"title"`
-	Description    sql.NullString `json:"description"`
-	Date           time.Time      `json:"date"`
-	ImageUrl       sql.NullString `json:"image_url"`
-	RequiredTierID uuid.NullUUID  `json:"required_tier_id"`
-	CreatedAt      time.Time      `json:"created_at"`
-	UpdatedAt      time.Time      `json:"updated_at"`
+	ID             uuid.UUID        `json:"id"`
+	Title          string           `json:"title"`
+	Description    nulls.NullString `json:"description"`
+	Date           time.Time        `json:"date"`
+	ImageUrl       nulls.NullString `json:"image_url"`
+	RequiredTierID nulls.NullUUID   `json:"required_tier_id"`
+	CreatedAt      time.Time        `json:"created_at"`
+	UpdatedAt      time.Time        `json:"updated_at"`
 }
 
 type NotificationJob struct {
 	ID           uuid.UUID             `json:"id"`
-	CustomerID   uuid.NullUUID         `json:"customer_id"`
+	CustomerID   nulls.NullUUID        `json:"customer_id"`
 	JobType      string                `json:"job_type"`
 	Payload      pqtype.NullRawMessage `json:"payload"`
 	ScheduledAt  time.Time             `json:"scheduled_at"`
 	Status       string                `json:"status"`
-	ErrorMessage sql.NullString        `json:"error_message"`
+	ErrorMessage nulls.NullString      `json:"error_message"`
 	CreatedAt    time.Time             `json:"created_at"`
 	UpdatedAt    time.Time             `json:"updated_at"`
 }
 
 type OtpCode struct {
-	ID         uuid.UUID    `json:"id"`
-	Phone      string       `json:"phone"`
-	CodeHash   string       `json:"code_hash"`
-	Purpose    string       `json:"purpose"`
-	ExpiresAt  time.Time    `json:"expires_at"`
-	ConsumedAt sql.NullTime `json:"consumed_at"`
-	Attempts   int32        `json:"attempts"`
-	CreatedAt  time.Time    `json:"created_at"`
+	ID         uuid.UUID      `json:"id"`
+	Phone      string         `json:"phone"`
+	CodeHash   string         `json:"code_hash"`
+	Purpose    string         `json:"purpose"`
+	ExpiresAt  time.Time      `json:"expires_at"`
+	ConsumedAt nulls.NullTime `json:"consumed_at"`
+	Attempts   int32          `json:"attempts"`
+	CreatedAt  time.Time      `json:"created_at"`
 }
 
 type Setting struct {
 	Key              string          `json:"key"`
 	ValueJson        json.RawMessage `json:"value_json"`
 	UpdatedAt        time.Time       `json:"updated_at"`
-	UpdatedByAdminID uuid.NullUUID   `json:"updated_by_admin_id"`
+	UpdatedByAdminID nulls.NullUUID  `json:"updated_by_admin_id"`
 }
 
 type Table struct {
@@ -129,26 +129,26 @@ type Table struct {
 }
 
 type Tier struct {
-	ID             uuid.UUID       `json:"id"`
-	Name           string          `json:"name"`
-	Slug           string          `json:"slug"`
-	PointsRequired int64           `json:"points_required"`
-	SortOrder      int32           `json:"sort_order"`
-	ImageUrl       sql.NullString  `json:"image_url"`
-	Description    sql.NullString  `json:"description"`
-	BenefitsJson   json.RawMessage `json:"benefits_json"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
+	ID             uuid.UUID        `json:"id"`
+	Name           string           `json:"name"`
+	Slug           string           `json:"slug"`
+	PointsRequired int64            `json:"points_required"`
+	SortOrder      int32            `json:"sort_order"`
+	ImageUrl       nulls.NullString `json:"image_url"`
+	Description    nulls.NullString `json:"description"`
+	BenefitsJson   json.RawMessage  `json:"benefits_json"`
+	CreatedAt      time.Time        `json:"created_at"`
+	UpdatedAt      time.Time        `json:"updated_at"`
 }
 
 type Transaction struct {
-	ID                  uuid.UUID      `json:"id"`
-	CustomerID          uuid.UUID      `json:"customer_id"`
-	AmountCents         int64          `json:"amount_cents"`
-	PointsEarned        int64          `json:"points_earned"`
-	Source              string         `json:"source"`
-	ReferenceExternalID sql.NullString `json:"reference_external_id"`
-	Notes               sql.NullString `json:"notes"`
-	CreatedByAdminID    uuid.NullUUID  `json:"created_by_admin_id"`
-	CreatedAt           time.Time      `json:"created_at"`
+	ID                  uuid.UUID        `json:"id"`
+	CustomerID          uuid.UUID        `json:"customer_id"`
+	AmountCents         int64            `json:"amount_cents"`
+	PointsEarned        int64            `json:"points_earned"`
+	Source              string           `json:"source"`
+	ReferenceExternalID nulls.NullString `json:"reference_external_id"`
+	Notes               nulls.NullString `json:"notes"`
+	CreatedByAdminID    nulls.NullUUID   `json:"created_by_admin_id"`
+	CreatedAt           time.Time        `json:"created_at"`
 }

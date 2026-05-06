@@ -7,10 +7,10 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/sqlc-dev/pqtype"
 )
 
@@ -24,7 +24,7 @@ INSERT INTO notification_jobs (
 
 type CreateNotificationJobParams struct {
 	ID          uuid.UUID             `json:"id"`
-	CustomerID  uuid.NullUUID         `json:"customer_id"`
+	CustomerID  nulls.NullUUID        `json:"customer_id"`
 	JobType     string                `json:"job_type"`
 	Payload     pqtype.NullRawMessage `json:"payload"`
 	ScheduledAt time.Time             `json:"scheduled_at"`
@@ -69,15 +69,15 @@ type GetPendingNotificationJobsParams struct {
 
 type GetPendingNotificationJobsRow struct {
 	ID           uuid.UUID             `json:"id"`
-	CustomerID   uuid.NullUUID         `json:"customer_id"`
+	CustomerID   nulls.NullUUID        `json:"customer_id"`
 	JobType      string                `json:"job_type"`
 	Payload      pqtype.NullRawMessage `json:"payload"`
 	ScheduledAt  time.Time             `json:"scheduled_at"`
 	Status       string                `json:"status"`
-	ErrorMessage sql.NullString        `json:"error_message"`
+	ErrorMessage nulls.NullString      `json:"error_message"`
 	CreatedAt    time.Time             `json:"created_at"`
 	UpdatedAt    time.Time             `json:"updated_at"`
-	FcmToken     sql.NullString        `json:"fcm_token"`
+	FcmToken     nulls.NullString      `json:"fcm_token"`
 	Locale       string                `json:"locale"`
 }
 
@@ -123,9 +123,9 @@ WHERE id = $1
 `
 
 type UpdateNotificationJobStatusParams struct {
-	ID           uuid.UUID      `json:"id"`
-	Status       string         `json:"status"`
-	ErrorMessage sql.NullString `json:"error_message"`
+	ID           uuid.UUID        `json:"id"`
+	Status       string           `json:"status"`
+	ErrorMessage nulls.NullString `json:"error_message"`
 }
 
 func (q *Queries) UpdateNotificationJobStatus(ctx context.Context, arg UpdateNotificationJobStatusParams) error {

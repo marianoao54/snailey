@@ -7,9 +7,9 @@ package db
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 const countTransactions = `-- name: CountTransactions :one
@@ -33,14 +33,14 @@ RETURNING id, customer_id, amount_cents, points_earned, source, reference_extern
 `
 
 type CreateTransactionParams struct {
-	ID                  uuid.UUID      `json:"id"`
-	CustomerID          uuid.UUID      `json:"customer_id"`
-	AmountCents         int64          `json:"amount_cents"`
-	PointsEarned        int64          `json:"points_earned"`
-	Source              string         `json:"source"`
-	ReferenceExternalID sql.NullString `json:"reference_external_id"`
-	Notes               sql.NullString `json:"notes"`
-	CreatedByAdminID    uuid.NullUUID  `json:"created_by_admin_id"`
+	ID                  uuid.UUID        `json:"id"`
+	CustomerID          uuid.UUID        `json:"customer_id"`
+	AmountCents         int64            `json:"amount_cents"`
+	PointsEarned        int64            `json:"points_earned"`
+	Source              string           `json:"source"`
+	ReferenceExternalID nulls.NullString `json:"reference_external_id"`
+	Notes               nulls.NullString `json:"notes"`
+	CreatedByAdminID    nulls.NullUUID   `json:"created_by_admin_id"`
 }
 
 func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error) {

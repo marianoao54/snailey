@@ -7,9 +7,9 @@ package db
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/google/uuid"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
 const adjustCustomerPoints = `-- name: AdjustCustomerPoints :one
@@ -69,13 +69,13 @@ RETURNING id, phone, email, first_name, last_name, birthday, current_points, lif
 `
 
 type CreateCustomerParams struct {
-	ID        uuid.UUID      `json:"id"`
-	Phone     string         `json:"phone"`
-	Email     sql.NullString `json:"email"`
-	FirstName string         `json:"first_name"`
-	LastName  sql.NullString `json:"last_name"`
-	Birthday  sql.NullTime   `json:"birthday"`
-	Locale    string         `json:"locale"`
+	ID        uuid.UUID        `json:"id"`
+	Phone     string           `json:"phone"`
+	Email     nulls.NullString `json:"email"`
+	FirstName string           `json:"first_name"`
+	LastName  nulls.NullString `json:"last_name"`
+	Birthday  nulls.NullTime   `json:"birthday"`
+	Locale    string           `json:"locale"`
 }
 
 func (q *Queries) CreateCustomer(ctx context.Context, arg CreateCustomerParams) (Customer, error) {
@@ -227,9 +227,9 @@ LIMIT $3
 `
 
 type ListCustomersByTierParams struct {
-	Column1 string        `json:"column_1"`
-	TierID  uuid.NullUUID `json:"tier_id"`
-	Limit   int32         `json:"limit"`
+	Column1 string         `json:"column_1"`
+	TierID  nulls.NullUUID `json:"tier_id"`
+	Limit   int32          `json:"limit"`
 }
 
 func (q *Queries) ListCustomersByTier(ctx context.Context, arg ListCustomersByTierParams) ([]Customer, error) {
@@ -336,11 +336,11 @@ RETURNING id, phone, email, first_name, last_name, birthday, current_points, lif
 `
 
 type UpdateCustomerParams struct {
-	ID        uuid.UUID      `json:"id"`
-	FirstName string         `json:"first_name"`
-	LastName  sql.NullString `json:"last_name"`
-	Email     sql.NullString `json:"email"`
-	Birthday  sql.NullTime   `json:"birthday"`
+	ID        uuid.UUID        `json:"id"`
+	FirstName string           `json:"first_name"`
+	LastName  nulls.NullString `json:"last_name"`
+	Email     nulls.NullString `json:"email"`
+	Birthday  nulls.NullTime   `json:"birthday"`
 }
 
 func (q *Queries) UpdateCustomer(ctx context.Context, arg UpdateCustomerParams) (Customer, error) {
@@ -379,8 +379,8 @@ WHERE id = $1
 `
 
 type UpdateCustomerFCMTokenParams struct {
-	ID       uuid.UUID      `json:"id"`
-	FcmToken sql.NullString `json:"fcm_token"`
+	ID       uuid.UUID        `json:"id"`
+	FcmToken nulls.NullString `json:"fcm_token"`
 }
 
 func (q *Queries) UpdateCustomerFCMToken(ctx context.Context, arg UpdateCustomerFCMTokenParams) error {

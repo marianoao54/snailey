@@ -2,13 +2,13 @@ package notifications
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/api/option"
 )
@@ -69,11 +69,11 @@ func (s *Service) ProcessPendingJobs(ctx context.Context, limit int32) error {
 	for _, job := range jobs {
 		err := s.processJob(ctx, job)
 		status := "sent"
-		var errMsg sql.NullString
+		var errMsg nulls.NullString
 
 		if err != nil {
 			status = "failed"
-			errMsg = sql.NullString{String: err.Error(), Valid: true}
+		errMsg = nulls.NewNullStringValid(err.Error())
 			log.Error().Err(err).Str("job_id", job.ID.String()).Msg("failed to process notification job")
 		} else {
 			log.Info().Str("job_id", job.ID.String()).Msg("processed notification job")

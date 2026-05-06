@@ -44,15 +44,31 @@ cd /opt/snaileywalker
 Copia o transfiere a este directorio los siguientes archivos desde tu repositorio local (`/ops`):
 1. `docker-compose.prod.yml`
 2. `Caddyfile`
-3. `fcm-credentials.json` (Este es tu Firebase Admin SDK key real, NUNCA lo subas a GitHub).
-4. Un archivo `.env` con las variables de entorno de producción:
+3. Un archivo `.env` con las variables de entorno de producción:
 
 ```env
 # .env file en /opt/snaileywalker/.env
 DB_USER=postgres
 DB_PASSWORD=una_password_segura
 DB_NAME=snaileywalker
+JWT_PRIVATE_KEY_PATH=/app/secrets/jwt_es256_private.pem
 ```
+
+Crea el directorio de secretos y genera la clave JWT:
+```bash
+mkdir -p secrets
+chmod 700 secrets
+
+# Generar clave ES256 para JWT
+openssl ecparam -name prime256v1 -genkey -noout -o secrets/jwt_es256_private.pem
+chmod 600 secrets/jwt_es256_private.pem
+
+# Copiar credenciales FCM (Firebase Admin SDK key — NUNCA subir a GitHub)
+cp /ruta/a/fcm-credentials.json secrets/fcm-credentials.json
+chmod 600 secrets/fcm-credentials.json
+```
+
+> **IMPORTANTE:** La clave JWT debe ser persistente. Si la perdés, todos los tokens emitidos (sesiones de clientes y admins) se invalidan. Incluí `secrets/` en tus backups.
 
 ## 4. Configurar GitHub Actions (CD)
 Para automatizar los despliegues, ve a tu repositorio en GitHub -> Settings -> Secrets and variables -> Actions y agrega:

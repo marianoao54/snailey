@@ -59,6 +59,8 @@ services:
     environment:
       - DB_URL=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres:5432/${DB_NAME:-snaileywalker}?sslmode=disable
       - REDIS_URL=redis://redis:6379
+    volumes:
+      - ../secrets:/app/secrets
     command: sh -c "goose -dir /app/migrations postgres \"$$DB_URL\" up && /app/api"
     depends_on:
       postgres:
@@ -78,6 +80,8 @@ services:
     environment:
       - DB_URL=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres:5432/${DB_NAME:-snaileywalker}?sslmode=disable
       - REDIS_URL=redis://redis:6379
+    volumes:
+      - ../secrets:/app/secrets
     depends_on:
       backend-api:
         condition: service_healthy

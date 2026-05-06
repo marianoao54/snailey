@@ -29,9 +29,10 @@ services:
     environment:
       - DB_URL=postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}?sslmode=disable
       - REDIS_URL=redis://redis:6379
-      - FCM_CREDENTIALS_JSON_PATH=/app/fcm-credentials.json
+      - FCM_CREDENTIALS_JSON_PATH=/app/secrets/fcm-credentials.json
+      - JWT_PRIVATE_KEY_PATH=/app/secrets/jwt_es256_private.pem
     volumes:
-      - ./fcm-credentials.json:/app/fcm-credentials.json:ro
+      - ./secrets:/app/secrets:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -44,9 +45,10 @@ services:
     environment:
       - DATABASE_URL=postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}?sslmode=disable
       - REDIS_URL=redis://redis:6379
-      - FCM_CREDENTIALS_JSON_PATH=/app/fcm-credentials.json
+      - FCM_CREDENTIALS_JSON_PATH=/app/secrets/fcm-credentials.json
+      - JWT_PRIVATE_KEY_PATH=/app/secrets/jwt_es256_private.pem
     volumes:
-      - ./fcm-credentials.json:/app/fcm-credentials.json:ro
+      - ./secrets:/app/secrets:ro
     depends_on:
       postgres:
         condition: service_healthy

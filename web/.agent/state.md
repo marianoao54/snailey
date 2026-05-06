@@ -87,13 +87,13 @@ Next: Backend audit / Cupones frontend / Mesas.
 - **[2026-05-06] B1b: Frontend Clientes completado.** 3 pantallas: lista con search/filter, perfil con 4 tabs (datos, transacciones, check-ins, cupones), formulario de creación. API proxy routes creadas en /api/customers y /api/coupons para evitar CORS en llamadas client-side. Dependencias: date-fns, sonner. Toaster agregado al admin layout.
 - **[2026-05-06] Repo inicializado con git por Mariano.** Workflow ahora incluye commits incrementales por feature con Conventional Commits. Initial commit: 188 archivos / 14.646 líneas. .gitignore protegiendo node_modules, builds, .env, secretos. No pusheado a GitHub todavía.
 - **[2026-05-06] Fix triple: UTF-8 charset, custom nullable JSON types, breadcrumb UUID.** (1) Content-Type header en RespondJSON ahora incluye `charset=utf-8`. (2) Creado paquete `internal/nulls` con NullString/NullTime/NullUUID que serializan a JSON como valor directo o null. sqlc.yaml configurado con overrides para usar estos tipos. Convenience constructors: NewNullString, NewNullUUID, NewNullTime, EmptyNullUUID. Todos los handlers migrados. (3) Breadcrumb en layout.tsx detecta UUIDs y muestra "Detalle" en su lugar. (4) Datos corruptos en DB corregidos manualmente (Ana María García, Carlos López).
+- **[2026-05-06] P1.1: JWT private key persistente.** Antes: key ES256 se generaba en memoria en cada arranque, invalidando todos los tokens. Ahora: (1) Producción: lee PEM de `JWT_PRIVATE_KEY_PATH` env. (2) Dev: auto-genera y persiste a `secrets/jwt_es256_private.pem` en primer arranque, reutiliza en siguientes. Docker compose monta `secrets/` volume. Verificado: token emitido → restart backend → token sigue válido. DEPLOY_README actualizado con instrucciones de generación de key.
 
 ## TECH_DEBT
 - Backend Go devuelve `null` en vez de `[]` para slices vacías (events, transactions). Ideal: agregar helper `respondJSONSlice` que convierta `nil` → `[]` a nivel backend para evitar que cada frontend tenga que hacer null coalescing.
 - `backend/cmd/genhash/main.go` — utilidad temporal para generar hashes bcrypt. Se puede eliminar cuando no se necesite más.
 - Tiers seeding no se ejecuta automáticamente. El binario `seed` no está incluido en el Dockerfile del backend. Considerar agregar un step de seed al entrypoint o al Makefile.
 - **[2026-05-06] [PRIORIDAD MEDIA] Módulo internal/admins/ no existe en backend.** Spec §8.2 define pantalla "Administradores (superadmin only)" para CRUD de cuentas admin. Mientras no exista, la gestión de admins se hace vía SQL crudo o seed. Implementar antes de incorporar staff adicional al sistema. Cuando se implemente, todas las rutas deben usar RequireSuperAdmin.
-
 
 ## Open BLOCKERs
 - None

@@ -1,0 +1,4 @@
+onlyBuiltDependencies:
+  - "@swc/core"
+  - sharp
+  - "@parcel/watcher"

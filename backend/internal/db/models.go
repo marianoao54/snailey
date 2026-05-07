@@ -145,6 +145,7 @@ type Table struct {
 	QrToken   string    `json:"qr_token"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Zone      string    `json:"zone"`
 }
 
 type Tier struct {

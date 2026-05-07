@@ -37,8 +37,11 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 }
 
 func (h *Handler) RegisterAdminRoutes(r chi.Router) {
+	r.Get("/", h.AdminListCoupons)
+	r.Get("/{id}", h.AdminGetCoupon)
 	r.Post("/", h.AdminIssueCoupon)
 	r.Post("/validate", h.AdminValidateCoupon)
+	r.Post("/{id}/redeem", h.AdminRedeemCouponByID)
 }
 
 // ----------------------------------------------------------------------------
@@ -184,3 +187,98 @@ func (h *Handler) AdminValidateCoupon(w http.ResponseWriter, r *http.Request) {
 		"benefit_claim": claim,
 	})
 }
+
+func (h *Handler) AdminListCoupons(w http.ResponseWriter, r *http.Request) {
+	var statusFilter nulls.NullString
+	if s := r.URL.Query().Get("status"); s != "" {
+		statusFilter = nulls.NewNullStringValid(s)
+	}
+
+	var customerFilter nulls.NullUUID
+	if c := r.URL.Query().Get("customer_id"); c != "" {
+		cid, err := uuid.Parse(c)
+		if err != nil {
+			httperr.RespondError(w, err, "BAD_REQUEST", "Invalid customer_id", http.StatusBadRequest)
+			return
+		}
+		customerFilter = nulls.NewNullUUID(cid)
+	}
+
+	coupons, err := h.queries.ListAllCoupons(r.Context(), db.ListAllCouponsParams{
+		Status:     statusFilter,
+		CustomerID: customerFilter,
+	})
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to list coupons", http.StatusInternalServerError)
+		return
+	}
+
+	if coupons == nil {
+		coupons = []db.ListAllCouponsRow{}
+	}
+	httperr.RespondJSON(w, http.StatusOK, coupons)
+}
+
+func (h *Handler) AdminGetCoupon(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httperr.RespondError(w, err, "BAD_REQUEST", "Invalid coupon ID", http.StatusBadRequest)
+		return
+	}
+
+	coupon, err := h.queries.GetCouponByID(r.Context(), id)
+	if err != nil {
+		httperr.RespondError(w, err, "NOT_FOUND", "Cupón no encontrado", http.StatusNotFound)
+		return
+	}
+	httperr.RespondJSON(w, http.StatusOK, coupon)
+}
+
+func (h *Handler) AdminRedeemCouponByID(w http.ResponseWriter, r *http.Request) {
+	adminClaims := r.Context().Value(auth.ClaimsContextKey).(*auth.CustomClaims)
+
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httperr.RespondError(w, err, "BAD_REQUEST", "Invalid coupon ID", http.StatusBadRequest)
+		return
+	}
+
+	coupon, err := h.queries.GetCouponByID(r.Context(), id)
+	if err != nil {
+		httperr.RespondError(w, err, "NOT_FOUND", "Cupón no encontrado", http.StatusNotFound)
+		return
+	}
+
+	if coupon.Status != "active" {
+		httperr.RespondError(w, nil, "BAD_REQUEST", "Cupón ya fue canjeado o está expirado", http.StatusBadRequest)
+		return
+	}
+
+	if time.Now().After(coupon.ExpiresAt) {
+		httperr.RespondError(w, nil, "BAD_REQUEST", "Cupón expirado", http.StatusBadRequest)
+		return
+	}
+
+	redeemed, err := h.queries.RedeemCoupon(r.Context(), coupon.ID)
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Error al canjear cupón", http.StatusInternalServerError)
+		return
+	}
+
+	claimID, _ := uuid.NewV7()
+	claim, _ := h.queries.CreateBenefitClaim(r.Context(), db.CreateBenefitClaimParams{
+		ID:               claimID,
+		CustomerID:       coupon.CustomerID,
+		BenefitType:      "coupon_" + coupon.RewardType,
+		ReferenceID:      nulls.NewNullUUID(coupon.ID),
+		ScannedByAdminID: *adminClaims.AdminID,
+	})
+
+	httperr.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"success":       true,
+		"message":       "Cupón canjeado manualmente",
+		"coupon":        redeemed,
+		"benefit_claim": claim,
+	})
+}
+

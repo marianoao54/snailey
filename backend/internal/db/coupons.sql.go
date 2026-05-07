@@ -53,6 +53,26 @@ func (q *Queries) CreateCoupon(ctx context.Context, arg CreateCouponParams) (Cou
 	return i, err
 }
 
+const getCouponByID = `-- name: GetCouponByID :one
+SELECT id, customer_id, reward_type, qr_token, status, expires_at, created_at, updated_at FROM coupons WHERE id = $1 LIMIT 1
+`
+
+func (q *Queries) GetCouponByID(ctx context.Context, id uuid.UUID) (Coupon, error) {
+	row := q.db.QueryRowContext(ctx, getCouponByID, id)
+	var i Coupon
+	err := row.Scan(
+		&i.ID,
+		&i.CustomerID,
+		&i.RewardType,
+		&i.QrToken,
+		&i.Status,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getCouponByToken = `-- name: GetCouponByToken :one
 SELECT id, customer_id, reward_type, qr_token, status, expires_at, created_at, updated_at FROM coupons WHERE qr_token = $1 LIMIT 1
 `
@@ -95,6 +115,70 @@ func (q *Queries) GetCustomersWithBirthdayToday(ctx context.Context) ([]GetCusto
 	for rows.Next() {
 		var i GetCustomersWithBirthdayTodayRow
 		if err := rows.Scan(&i.ID, &i.FcmToken, &i.FirstName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAllCoupons = `-- name: ListAllCoupons :many
+SELECT c.id, c.customer_id, c.reward_type, c.qr_token, c.status, c.expires_at, c.created_at, c.updated_at, cu.first_name AS customer_first_name, cu.last_name AS customer_last_name, cu.phone AS customer_phone
+FROM coupons c
+JOIN customers cu ON cu.id = c.customer_id
+WHERE ($1::text IS NULL OR c.status = $1::text)
+  AND ($2::uuid IS NULL OR c.customer_id = $2::uuid)
+ORDER BY c.created_at DESC
+LIMIT 100
+`
+
+type ListAllCouponsParams struct {
+	Status     nulls.NullString `json:"status"`
+	CustomerID nulls.NullUUID   `json:"customer_id"`
+}
+
+type ListAllCouponsRow struct {
+	ID                uuid.UUID        `json:"id"`
+	CustomerID        uuid.UUID        `json:"customer_id"`
+	RewardType        string           `json:"reward_type"`
+	QrToken           string           `json:"qr_token"`
+	Status            string           `json:"status"`
+	ExpiresAt         time.Time        `json:"expires_at"`
+	CreatedAt         time.Time        `json:"created_at"`
+	UpdatedAt         time.Time        `json:"updated_at"`
+	CustomerFirstName string           `json:"customer_first_name"`
+	CustomerLastName  nulls.NullString `json:"customer_last_name"`
+	CustomerPhone     string           `json:"customer_phone"`
+}
+
+func (q *Queries) ListAllCoupons(ctx context.Context, arg ListAllCouponsParams) ([]ListAllCouponsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAllCoupons, arg.Status, arg.CustomerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllCouponsRow
+	for rows.Next() {
+		var i ListAllCouponsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CustomerID,
+			&i.RewardType,
+			&i.QrToken,
+			&i.Status,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CustomerFirstName,
+			&i.CustomerLastName,
+			&i.CustomerPhone,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

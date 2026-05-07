@@ -47,6 +47,7 @@ type Querier interface {
 	GetBenefitClaimsByAdmin(ctx context.Context, arg GetBenefitClaimsByAdminParams) ([]BenefitClaim, error)
 	GetBenefitClaimsByCustomer(ctx context.Context, customerID uuid.UUID) ([]BenefitClaim, error)
 	GetCheckinsByCustomer(ctx context.Context, arg GetCheckinsByCustomerParams) ([]GetCheckinsByCustomerRow, error)
+	GetCouponByID(ctx context.Context, id uuid.UUID) (Coupon, error)
 	GetCouponByToken(ctx context.Context, qrToken string) (Coupon, error)
 	GetCustomerByID(ctx context.Context, id uuid.UUID) (Customer, error)
 	GetCustomerByPhone(ctx context.Context, phone string) (Customer, error)
@@ -68,6 +69,7 @@ type Querier interface {
 	GetTransactionsByCustomer(ctx context.Context, arg GetTransactionsByCustomerParams) ([]Transaction, error)
 	IncrementCustomerVisitCount(ctx context.Context, id uuid.UUID) error
 	IncrementOTPAttempts(ctx context.Context, id uuid.UUID) error
+	ListAllCoupons(ctx context.Context, arg ListAllCouponsParams) ([]ListAllCouponsRow, error)
 	ListCouponsByCustomer(ctx context.Context, arg ListCouponsByCustomerParams) ([]Coupon, error)
 	ListCustomerCoupons(ctx context.Context, customerID uuid.UUID) ([]Coupon, error)
 	ListCustomers(ctx context.Context, arg ListCustomersParams) ([]Customer, error)
@@ -92,6 +94,7 @@ type Querier interface {
 	UpdateTable(ctx context.Context, arg UpdateTableParams) (Table, error)
 	UpdateTier(ctx context.Context, arg UpdateTierParams) (Tier, error)
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) (Setting, error)
+	UpsertTableByName(ctx context.Context, arg UpsertTableByNameParams) error
 }
 
 var _ Querier = (*Queries)(nil)

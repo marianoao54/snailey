@@ -8,6 +8,9 @@ INSERT INTO coupons (
 -- name: GetCouponByToken :one
 SELECT * FROM coupons WHERE qr_token = $1 LIMIT 1;
 
+-- name: GetCouponByID :one
+SELECT * FROM coupons WHERE id = $1 LIMIT 1;
+
 -- name: ListCustomerCoupons :many
 SELECT * FROM coupons 
 WHERE customer_id = $1 AND status != 'expired' AND expires_at > now()
@@ -29,4 +32,13 @@ SELECT * FROM coupons
 WHERE customer_id = $1
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
+
+-- name: ListAllCoupons :many
+SELECT c.*, cu.first_name AS customer_first_name, cu.last_name AS customer_last_name, cu.phone AS customer_phone
+FROM coupons c
+JOIN customers cu ON cu.id = c.customer_id
+WHERE (sqlc.narg('status')::text IS NULL OR c.status = sqlc.narg('status')::text)
+  AND (sqlc.narg('customer_id')::uuid IS NULL OR c.customer_id = sqlc.narg('customer_id')::uuid)
+ORDER BY c.created_at DESC
+LIMIT 100;
 

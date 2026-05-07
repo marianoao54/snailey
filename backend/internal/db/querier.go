@@ -74,6 +74,8 @@ type Querier interface {
 	ListCustomersByTier(ctx context.Context, arg ListCustomersByTierParams) ([]Customer, error)
 	ListCustomersNoTier(ctx context.Context, arg ListCustomersNoTierParams) ([]Customer, error)
 	ListTables(ctx context.Context) ([]Table, error)
+	MarkJobCompletedIfPending(ctx context.Context, id uuid.UUID) (int64, error)
+	MarkJobFailedIfPending(ctx context.Context, arg MarkJobFailedIfPendingParams) (int64, error)
 	PublishEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	RedeemCoupon(ctx context.Context, id uuid.UUID) (Coupon, error)
 	RevokeAllRefreshTokensForAdmin(ctx context.Context, adminID nulls.NullUUID) error

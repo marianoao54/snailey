@@ -30,3 +30,13 @@ WHERE fcm_token IS NOT NULL AND fcm_token != '';
 SELECT id, fcm_token, first_name, last_name
 FROM customers
 WHERE id = ANY($1::uuid[]);
+
+-- name: MarkJobCompletedIfPending :execrows
+UPDATE notification_jobs
+SET status = 'completed', updated_at = now()
+WHERE id = $1 AND status = 'pending';
+
+-- name: MarkJobFailedIfPending :execrows
+UPDATE notification_jobs
+SET status = 'failed', error_message = $2, updated_at = now()
+WHERE id = $1 AND status = 'pending';

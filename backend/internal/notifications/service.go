@@ -104,22 +104,25 @@ func (s *Service) ProcessPendingJobs(ctx context.Context, limit int32) error {
 			processErr = s.processSpecificCustomerJob(ctx, job, customersByID)
 		}
 
-		status := "sent"
-		var errMsg nulls.NullString
 		if processErr != nil {
-			status = "failed"
-			errMsg = nulls.NewNullStringValid(processErr.Error())
 			log.Error().Err(processErr).Str("job_id", job.ID.String()).Str("target_type", job.TargetType).Msg("failed to process notification job")
+			rowsAffected, errUpdate := s.queries.MarkJobFailedIfPending(ctx, db.MarkJobFailedIfPendingParams{
+				ID:           job.ID,
+				ErrorMessage: nulls.NewNullStringValid(processErr.Error()),
+			})
+			if errUpdate != nil {
+				log.Error().Err(errUpdate).Str("job_id", job.ID.String()).Msg("failed to mark job as failed")
+			} else if rowsAffected == 0 {
+				log.Warn().Str("job_id", job.ID.String()).Msg("job was cancelled mid-processing (mark failed skipped)")
+			}
 		} else {
 			log.Info().Str("job_id", job.ID.String()).Str("target_type", job.TargetType).Msg("processed notification job")
-		}
-
-		if errUpdate := s.queries.UpdateNotificationJobStatus(ctx, db.UpdateNotificationJobStatusParams{
-			ID:           job.ID,
-			Status:       status,
-			ErrorMessage: errMsg,
-		}); errUpdate != nil {
-			log.Error().Err(errUpdate).Str("job_id", job.ID.String()).Msg("failed to update job status")
+			rowsAffected, errUpdate := s.queries.MarkJobCompletedIfPending(ctx, job.ID)
+			if errUpdate != nil {
+				log.Error().Err(errUpdate).Str("job_id", job.ID.String()).Msg("failed to mark job as completed")
+			} else if rowsAffected == 0 {
+				log.Warn().Str("job_id", job.ID.String()).Msg("job was cancelled mid-processing, partial fan-out completed")
+			}
 		}
 	}
 	return nil

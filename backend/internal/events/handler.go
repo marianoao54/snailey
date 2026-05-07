@@ -225,7 +225,7 @@ type UpdateEventPayload struct {
 	EndsAt                *string                 `json:"ends_at"`
 	Location              *string                 `json:"location"`
 	TicketURL             *string                 `json:"ticket_url"`
-	IsPublished           *bool                   `json:"is_published"`
+	IsPublished           *bool                   `json:"is_published"` // blocked: must use /publish or /unpublish
 	NotificationSchedules *[]NotificationSchedule `json:"notification_schedules"`
 }
 
@@ -236,10 +236,38 @@ func (h *Handler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	adminClaims, ok := r.Context().Value(auth.ClaimsContextKey).(*auth.CustomClaims)
+	if !ok || adminClaims.AdminID == nil {
+		httperr.RespondError(w, nil, "UNAUTHORIZED", "Admin required", http.StatusUnauthorized)
+		return
+	}
+
 	var payload UpdateEventPayload
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		httperr.RespondError(w, err, "BAD_REQUEST", "Invalid body", http.StatusBadRequest)
 		return
+	}
+
+	// Block is_published via PATCH — must use /publish or /unpublish
+	if payload.IsPublished != nil {
+		httperr.RespondError(w, nil, "VALIDATION_FAILED", "Usá /publish o /unpublish para cambiar el estado de publicación", http.StatusBadRequest)
+		return
+	}
+
+	// Fetch current event for validation and regeneration logic
+	currentEvent, err := h.queries.GetEventByID(r.Context(), id)
+	if err != nil {
+		httperr.RespondError(w, nil, "NOT_FOUND", "Evento no encontrado", http.StatusNotFound)
+		return
+	}
+
+	// Validate starts_at not in past if event is published
+	if payload.StartsAt != nil && currentEvent.IsPublished {
+		t, parseErr := time.Parse(time.RFC3339, *payload.StartsAt)
+		if parseErr == nil && t.Before(time.Now()) {
+			httperr.RespondError(w, nil, "VALIDATION_FAILED", "No podés cambiar starts_at a fecha pasada en un evento publicado", http.StatusBadRequest)
+			return
+		}
 	}
 
 	params := db.UpdateEventParams{ID: id}
@@ -269,9 +297,6 @@ func (h *Handler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 	if payload.TicketURL != nil {
 		params.TicketUrl = nulls.NewNullString(*payload.TicketURL)
 	}
-	if payload.IsPublished != nil {
-		params.IsPublished = sql.NullBool{Bool: *payload.IsPublished, Valid: true}
-	}
 	if payload.NotificationSchedules != nil {
 		schedules := *payload.NotificationSchedules
 		if err := validateSchedules(schedules); err != nil {
@@ -283,12 +308,121 @@ func (h *Handler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		params.NotificationSchedules = pqtype.NullRawMessage{RawMessage: schedulesJSON, Valid: true}
 	}
 
+	// If event is published, wrap everything in a transaction and regenerate jobs
+	if currentEvent.IsPublished {
+		h.updatePublishedEvent(w, r, params, currentEvent, *adminClaims.AdminID)
+		return
+	}
+
+	// Non-published: simple update
 	ev, err := h.queries.UpdateEvent(r.Context(), params)
 	if err != nil {
 		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to update event", http.StatusInternalServerError)
 		return
 	}
 	httperr.RespondJSON(w, http.StatusOK, ev)
+}
+
+// updatePublishedEvent handles updating a published event within a transaction,
+// cancelling existing pending jobs and creating new ones based on updated schedules.
+func (h *Handler) updatePublishedEvent(w http.ResponseWriter, r *http.Request, params db.UpdateEventParams, currentEvent db.Event, adminID uuid.UUID) {
+	tx, err := h.sqlDB.BeginTx(r.Context(), nil)
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to start transaction", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+
+	qtx := h.queries.WithTx(tx)
+
+	// 1. Update the event
+	updatedEv, err := qtx.UpdateEvent(r.Context(), params)
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to update event", http.StatusInternalServerError)
+		return
+	}
+
+	// 2. Cancel ALL pending jobs for this event
+	if err := qtx.CancelPendingJobsByEventID(r.Context(), nulls.NullUUID{UUID: params.ID, Valid: true}); err != nil {
+		log.Error().Err(err).Str("event_id", params.ID.String()).Msg("failed to cancel pending jobs during update")
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to cancel pending jobs", http.StatusInternalServerError)
+		return
+	}
+
+	// 3. Parse updated schedules and create new broadcast jobs
+	var schedules []NotificationSchedule
+	if err := json.Unmarshal(updatedEv.NotificationSchedules, &schedules); err != nil {
+		log.Error().Err(err).Str("event_id", params.ID.String()).Msg("invalid notification_schedules JSON after update")
+		schedules = nil
+	}
+
+	now := time.Now()
+	notificationsRegenerated := 0
+
+	for _, sched := range schedules {
+		scheduledAt := updatedEv.StartsAt.Add(-time.Duration(sched.HoursBefore) * time.Hour)
+		if scheduledAt.Before(now) || scheduledAt.Equal(now) {
+			log.Warn().
+				Str("event_id", params.ID.String()).
+				Int("hours_before", sched.HoursBefore).
+				Msg("regenerated schedule offset in the past, skipping")
+			continue
+		}
+
+		payloadData := map[string]interface{}{
+			"event_title":    updatedEv.Title,
+			"event_location": updatedEv.Location,
+			"event_starts_at": updatedEv.StartsAt.Format(time.RFC3339),
+			"hours_before":   sched.HoursBefore,
+			"custom_message": sched.CustomMessage,
+		}
+		payloadJSON, _ := json.Marshal(payloadData)
+
+		jobID, _ := uuid.NewV7()
+		_, err := qtx.CreateNotificationJob(r.Context(), db.CreateNotificationJobParams{
+			ID:          jobID,
+			CustomerID:  nulls.NullUUID{Valid: false},
+			JobType:     "event_notification",
+			Payload:     pqtype.NullRawMessage{RawMessage: payloadJSON, Valid: true},
+			ScheduledAt: scheduledAt,
+			EventID:     nulls.NullUUID{UUID: params.ID, Valid: true},
+			TargetType:  "all_customers",
+		})
+		if err != nil {
+			log.Error().Err(err).Str("event_id", params.ID.String()).Msg("failed to create regenerated notification job")
+			httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to regenerate notification jobs", http.StatusInternalServerError)
+			return
+		}
+		notificationsRegenerated++
+	}
+
+	// 4. Audit log
+	auditID, _ := uuid.NewV7()
+	afterJSON, _ := json.Marshal(map[string]interface{}{
+		"notifications_regenerated": notificationsRegenerated,
+	})
+	_, _ = qtx.CreateAuditLog(r.Context(), db.CreateAuditLogParams{
+		ID:         auditID,
+		AdminID:    nulls.NewNullUUID(adminID),
+		Action:     "event.updated_with_regeneration",
+		EntityType: "event",
+		EntityID:   params.ID,
+		AfterJson:  pqtype.NullRawMessage{RawMessage: afterJSON, Valid: true},
+	})
+
+	if err := tx.Commit(); err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to commit", http.StatusInternalServerError)
+		return
+	}
+
+	type UpdateResponse struct {
+		db.Event
+		NotificationsRegenerated int `json:"notifications_regenerated"`
+	}
+	httperr.RespondJSON(w, http.StatusOK, UpdateResponse{
+		Event:                    updatedEv,
+		NotificationsRegenerated: notificationsRegenerated,
+	})
 }
 
 // PublishEvent publishes an event and creates broadcast notification jobs.

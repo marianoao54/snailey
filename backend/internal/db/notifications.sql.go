@@ -200,6 +200,39 @@ func (q *Queries) GetPendingNotificationJobs(ctx context.Context, arg GetPending
 	return items, nil
 }
 
+const markJobCompletedIfPending = `-- name: MarkJobCompletedIfPending :execrows
+UPDATE notification_jobs
+SET status = 'completed', updated_at = now()
+WHERE id = $1 AND status = 'pending'
+`
+
+func (q *Queries) MarkJobCompletedIfPending(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markJobCompletedIfPending, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const markJobFailedIfPending = `-- name: MarkJobFailedIfPending :execrows
+UPDATE notification_jobs
+SET status = 'failed', error_message = $2, updated_at = now()
+WHERE id = $1 AND status = 'pending'
+`
+
+type MarkJobFailedIfPendingParams struct {
+	ID           uuid.UUID        `json:"id"`
+	ErrorMessage nulls.NullString `json:"error_message"`
+}
+
+func (q *Queries) MarkJobFailedIfPending(ctx context.Context, arg MarkJobFailedIfPendingParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markJobFailedIfPending, arg.ID, arg.ErrorMessage)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateNotificationJobStatus = `-- name: UpdateNotificationJobStatus :exec
 UPDATE notification_jobs
 SET status = $2, error_message = $3, updated_at = now()

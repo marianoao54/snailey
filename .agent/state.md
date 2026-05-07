@@ -28,6 +28,7 @@
 - ✅ P1.3: Events schema completo (spec §4) + `GET /v1/events/:id` (TD-003 + TD-006 + Q2)
 - ✅ P1.4: Publish/unpublish endpoints + broadcast notification jobs (TD-004 + TD-109 + TD-113 parcial)
 - ✅ B1c: UX terminations — 3 fixes (event rows clickable, customer combobox, validate camera+manual)
+- ✅ B2: Cupones admin UI + Mesas admin CRUD + PDF sticker generator (33 mesas reales)
 - ⏳ Resolver 3 "Dudas del Spec" restantes (Q1, Q3, Q4)
 
 **Strategic context:** sin presión de tiempo. Trabajamos metódicamente, un item del audit por turno, con verificación entre cada uno.
@@ -139,6 +140,7 @@
 - **[2026-05-07]** **🎯 SANEAMIENTO P1 DEL AUDIT COMPLETO.** Items resueltos: TD-001/TD-002/TD-003/TD-004/TD-005/TD-006/TD-007/TD-008. Bonus resueltos: TD-109 (CORS), Q2 (required_tier_id), Q4 (birthday push hardcoded). TDs nuevos creados durante saneamiento: TD-009, TD-010, TD-011, TD-012, TD-223, TD-224, TD-225, TD-226, TD-228, TD-229. Próximo: items P2 del audit o decisión estratégica de Mariano.
 - **[2026-05-07]** **P2.1 RESUELTO: Mobile sanity check + saneamiento (TD-230).** (1) `flutter_localizations` agregado a pubspec — resuelve 8 errores de análisis en l10n. (2) MaterialApp ahora conecta delegates + `locale: 'es'`. (3) Deprecated `setScreenBrightness`/`resetScreenBrightness` migrados a `setApplicationScreenBrightness`/`resetApplicationScreenBrightness`. (4) `unnecessary_underscores` lint fix en coupons_screen.dart. (5) `flutter_secure_storage` 10.0.0→10.1.0 (minor). (6) Flutter analyze: **0 issues** (era 12). (7) Tests: 11 pasando (era 0 funcionales). Nuevos: api_client_test (3), phone_screen_test (3), edit_profile_screen_test (3), widget_test (1 reescrito), fcm_test (1 existente). (8) README.md con setup, tests, FCM docs. (9) **HALLAZGO CRÍTICO**: Firebase nunca fue configurado — no hay `google-services.json`, no hay `Firebase.initializeApp()` en main.dart, Google Services plugin no aplicado en build.gradle.kts. Push notifications no funcionan. Registrado como TD-232 (soft-launch blocker). **TD-230 resuelto.**
 - **[2026-05-07]** **B1c RESUELTO: 3 UX terminations pendientes desde audit.** (1) Event rows clickable: extraído `EventRowsClient` client component con `onClick` + `router.push` en toda la fila, `stopPropagation` en PublishButton. Pantalla detalle `/admin/events/[id]` ya existía completa. (2) Customer combobox en `/admin/transactions/new`: reemplazado UUID input crudo por `CustomerCombobox` con debounce 300ms, mínimo 2 chars, max 10 resultados, búsqueda via API proxy existente `/api/customers?search=`. Toast feedback en submit. Sin dependencias nuevas (no cmdk/shadcn). (3) Validate page reescrita: corregido endpoint de `/v1/admin/validate` (no existía) a `/v1/admin/coupons/validate` (real). Agregado toggle cámara/manual, dynamic import de html5-qrcode, state machine (idle→scanning→result/error), fallback manual para input de código, detalle de cupón en resultado exitoso, cleanup de cámara en unmount. **TD-105 confirmado: validate+redeem unificados, scan redime directamente.**
+- **[2026-05-07]** **B2 RESUELTO: Cupones admin UI + Mesas admin CRUD + PDF sticker generator.** BACKEND: (1) Agregados 3 nuevos endpoints admin coupons: `GET /v1/admin/coupons` (con filtros status+customer_id via sqlc.narg), `GET /v1/admin/coupons/:id`, `POST /v1/admin/coupons/:id/redeem` (canje manual por ID). (2) Migration 011: columna `zone TEXT` en tables + unique index en `name`. (3) `CreateTable`/`UpdateTable` actualizados para zone. (4) Endpoint `GET /v1/admin/tables/qr-stickers.pdf` genera PDF A4 con stickers 2x2 por página usando `gofpdf` + `go-qrcode`. (5) Seed actualizado con 33 mesas reales: 4 Afuera + 10 Barra + 19 Salón, vía `UpsertTableByName` (ON CONFLICT DO UPDATE zone). FRONTEND: (6) `/admin/coupons`: lista con filtros estado + cliente (reutiliza CustomerCombobox), click navega a detalle. (7) `/admin/coupons/[id]`: info card, QR grande, link a perfil cliente, botón canje manual con confirmación. (8) `/admin/tables`: CRUD completo con modales, filtro zona, delete inline confirm, contador, botón PDF stickers. (9) Proxies: `/api/coupons` (GET/POST), `/api/tables` (GET/POST/PUT/DELETE + PDF passthrough). DEPS: +gofpdf, +go-qrcode en go.mod. **0 errores en go build, pnpm build, go test.**
 
 ---
 
@@ -229,12 +231,21 @@ Detectadas durante audit del 2026-05-06. Ítems que **están en el código pero 
 
 ## Files Touched This Session
 
-- `web/app/(admin)/admin/events/page.tsx` — extracted tbody to client component
-- `web/app/(admin)/admin/events/event-rows-client.tsx` — [NEW] clickable event rows
-- `web/app/(admin)/admin/transactions/new/page.tsx` — replaced UUID input with CustomerCombobox
-- `web/components/admin/customer-combobox.tsx` — [NEW] searchable customer selector
-- `web/app/(admin)/admin/validate/page.tsx` — rewritten with camera/manual toggle, correct endpoint
-- `.agent/state.md` — B1c decisions log entry
+- `backend/migrations/011_tables_zone.sql` — [NEW] zone column + name unique index
+- `backend/queries/coupons.sql` — added ListAllCoupons, GetCouponByID
+- `backend/queries/tables.sql` — zone support + UpsertTableByName
+- `backend/internal/db/*` — sqlc regenerated
+- `backend/internal/coupons/handler.go` — added GET list, GET detail, POST redeem by ID
+- `backend/internal/checkins/handler.go` — zone support in create/update
+- `backend/internal/checkins/pdf_stickers.go` — [NEW] PDF sticker generator
+- `backend/cmd/seed/main.go` — added 33 table seeds
+- `backend/go.mod` / `backend/go.sum` — +gofpdf, +go-qrcode
+- `web/app/api/coupons/route.ts` — extended proxy (GET/POST)
+- `web/app/api/tables/route.ts` — [NEW] full CRUD proxy + PDF passthrough
+- `web/app/(admin)/admin/coupons/page.tsx` — replaced placeholder with list page
+- `web/app/(admin)/admin/coupons/[id]/page.tsx` — [NEW] coupon detail page
+- `web/app/(admin)/admin/tables/page.tsx` — replaced placeholder with CRUD page
+- `.agent/state.md` — B2 decisions log entry
 
 ---
 

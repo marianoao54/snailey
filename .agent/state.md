@@ -26,6 +26,7 @@
 - ✅ P1.1: JWT private key persistente (commit `0c1a232`)
 - ✅ P1.2: `POST /v1/auth/refresh` real con rotación y detección de reuso
 - ✅ P1.3: Events schema completo (spec §4) + `GET /v1/events/:id` (TD-003 + TD-006 + Q2)
+- ✅ P1.4: Publish/unpublish endpoints + broadcast notification jobs (TD-004 + TD-109 + TD-113 parcial)
 - ⏳ Resolver 3 "Dudas del Spec" restantes (Q1, Q3, Q4)
 
 **Strategic context:** sin presión de tiempo. Trabajamos metódicamente, un item del audit por turno, con verificación entre cada uno.
@@ -130,6 +131,7 @@
 - **[2026-05-06]** Audit READ-ONLY completo del backend ejecutado. Hallazgos categorizados en P1 (crítico, ~7 turnos), P2 (importante, ~12 turnos), P3 (post-MVP, ~20 turnos). Decisión estratégica: trabajar metódicamente, un item por turno con verificación entre cada uno, sin apuro de tiempo.
 - **[2026-05-06]** State files consolidados por Mariano. Existían 3 archivos `state.md` con info parcial cada uno (raíz, .agent/, web/.agent/). Consolidados en `.agent/state.md` único. Regla agregada a CLAUDE.md §7: el único state.md es `.agent/state.md` en raíz, no crear copias.
 - **[2026-05-06]** **P1.3 RESUELTO: Events schema completo + customer endpoints.** (1) Migration `008_events_schema_complete.sql`: rename `date`→`starts_at`, `image_url`→`hero_image_url`, add 7 columnas (is_published, ends_at, location, ticket_url, send_24h/3h_notification, custom_notification_message), drop `required_tier_id`. (2) Queries: GetPublishedEvents, GetPublishedEventByID, UpdateEvent con `sqlc.narg` para partial updates. (3) Handler separado customer/admin: customer solo ve published (404 para unpublished), admin ve todo. (4) Ruta `GET /v1/events/{id}` registrada en public routes. (5) Web frontend actualizado: events list muestra starts_at + is_published badge, form de creación con starts_at/ends_at/location/ticket_url. **TD-003, TD-006, Q2 resueltos.**
+- **[2026-05-07]** **P1.4 RESUELTO: Publish/unpublish + broadcast notification jobs.** Decisiones arquitectónicas: (1) Reemplazadas 3 columnas booleanas/texto por `notification_schedules JSONB` — permite N recordatorios por evento con custom_message por offset. (2) Broadcast jobs (`target_type='all_customers'`) en vez de fan-out al publicar — evita N×M rows, respeta timing de registros nuevos, y permite opt-out futuro. (3) Placeholders `{title}` y `{location}` en custom_message vía `strings.ReplaceAll` en worker. (4) Batch loading de customers en worker con `GetCustomersByIDs(ANY($1::uuid[]))` para evitar N+1. (5) Audit log real via `CreateAuditLog` (no zerolog). (6) CORS middleware agregado (TD-109). **TD-004, TD-109, TD-113 (parcial) resueltos.**
 
 ---
 
@@ -142,7 +144,7 @@
 | TD-001 | ~~`POST /v1/auth/refresh` es stub~~ | ✅ RESUELTO | Audit | P1.2: implementación completa con rotación |
 | TD-002 | ~~Refresh tokens no se almacenan hashed ni se rotan~~ | ✅ RESUELTO | Audit + spec §10 | P1.2: SHA-256 hash + rotation + reuse detection |
 | TD-003 | ~~Eventos: tabla diverge del spec §4~~ | ✅ RESUELTO | Audit | P1.3: migration 008 alineó schema completo |
-| TD-004 | `POST /events/:id/publish` no existe; al publicar evento no se crean `notification_jobs` | ALTA | Audit | Core del flujo de eventos |
+| TD-004 | ~~`POST /events/:id/publish` no existe~~ | ✅ RESUELTO | Audit | P1.4: publish/unpublish + broadcast jobs + audit log |
 | TD-005 | `PATCH /v1/me` no existe (customer profile edit) | ALTA | Audit | App móvil necesita edit de profile |
 | TD-006 | ~~`GET /v1/events/:id` ruta no registrada~~ | ✅ RESUELTO | Audit | P1.3: registrada en public + admin routes |
 | TD-007 | Notification templates hardcoded en Go, no usan settings | ALTA | Audit + spec §6.3 | Admin no puede personalizar mensajes |
@@ -160,11 +162,11 @@
 | TD-106 | `GET /v1/admin/tables/:id/qr.pdf` no existe | MEDIA | Audit | PDF printable para mesas físicas |
 | TD-107 | Módulo `internal/admins/` no existe (CRUD admins) | MEDIA | Audit + B1.5 | Spec §8.2 define pantalla "Administradores (superadmin only)". Mientras no exista, gestión via SQL crudo o seed. Cuando se implemente, todas las rutas con `RequireSuperAdmin` |
 | TD-108 | Audit log incompleto: solo registra adjust-points en customers | MEDIA | Audit + spec §10 | Spec dice todas las mutaciones admin |
-| TD-109 | Sin CORS middleware | MEDIA | Audit + spec §10 | Necesario antes de producción |
+| TD-109 | ~~Sin CORS middleware~~ | ✅ RESUELTO | Audit + spec §10 | go-chi/cors agregado en P1.4 |
 | TD-110 | Admin passwords con bcrypt en lugar de argon2id | MEDIA | Audit + spec §10 | Spec §4 dice argon2id |
 | TD-111 | Checkins idempotencia por handler, no por unique partial index en DB | MEDIA | Audit + spec §4 | Constraint a nivel DB es la red de seguridad |
 | TD-112 | Mobile: pantallas Events List, Event Detail, Splash, Coupon Detail no existen | MEDIA | Audit + spec §7 | Ver §7.7, §7.8, §7.1, §7.10 |
-| TD-113 | `notification_jobs` schema diverge spec — faltan `target_type`, `target_id`, `event_id`, `attempts`, `payload_json`, `processed_at` | MEDIA | Audit | Limita flexibilidad de notificaciones |
+| TD-113 | `notification_jobs` schema diverge spec — ~~faltan `target_type`, `event_id`~~. Faltan `attempts`, `processed_at` | MEDIA | Audit | Parcialmente resuelto en P1.4: `event_id` y `target_type` agregados. Resta retry logic |
 | TD-114 | `coupon_issued` job type creado por `AdminIssueCoupon` pero worker no lo procesa — **falla silenciosamente** | MEDIA | Audit | Probable que push de cupón de cumple no llegue |
 
 ### Menor — post-MVP
@@ -193,6 +195,10 @@
 | TD-220 | Revisar trimestralmente vulnerabilidades en Firebase Admin SDK Go v4.15.0 y deps GCP pinneadas | BAJA | Mantenimiento |
 | TD-221 | Revisar `apple-app-site-association` y `assetlinks.json` con valores reales (placeholders Apple Team ID + Android SHA-256) | BAJA | BLOCKERs 1-2 |
 | TD-222 | Refresh token flow sin tests automatizados. Verificado E2E con curl pero sin cobertura en CI. `Refresh()` handler, detección de reuso, y rotación concurrente pueden romperse sin que tests existentes lo detecten. Solución correcta: incluir en migración a testcontainers-go (TD-209) con prioridad alta dentro de ese scope. Riesgo: kickeo de usuarios legítimos por bugs no detectados en producción | MEDIA-ALTA | P1.2 | Depende de TD-209 |
+| TD-223 | Visibilidad de eventos en customer feed: actualmente eventos visibles 24hs post starts_at. Decisión por defecto, validar con datos reales después de soft-launch. Alternativas: hasta ends_at si existe, hasta 06:00 del día siguiente | BAJA | P1.4 |
+| TD-224 | Customer notification preferences (opt-in/opt-out por categoría: events, broadcasts, birthday). Importante antes de soft-launch para no generar unsubscribes | MEDIA | P1.4 |
+| TD-225 | Validación shape de notification_schedules a nivel DB (CHECK con función plpgsql). Hoy se valida solo en Go. Bajo riesgo pero formaliza el contrato | BAJA | P1.4 |
+| TD-226 | Publish/unpublish handlers sin tests de integración con DB (publish flow, job creation, cancel). Validaciones y BuildNotificationBody tienen unit tests. Incluir en TD-209 (testcontainers-go) | MEDIA | P1.4 | Depende de TD-209 |
 
 ---
 

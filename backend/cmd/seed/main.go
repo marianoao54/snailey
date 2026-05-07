@@ -103,4 +103,36 @@ func main() {
 			log.Printf("Seeded tier %s", t.Name)
 		}
 	}
+
+	// Seed 33 real Snailey Walker tables
+	type tableSeed struct {
+		Name string
+		Zone string
+	}
+	tablesToSeed := []tableSeed{
+		{"Afuera 1", "afuera"}, {"Afuera 2", "afuera"}, {"Afuera 3", "afuera"}, {"Afuera 4", "afuera"},
+		{"Barra 1", "barra"}, {"Barra 2", "barra"}, {"Barra 3", "barra"}, {"Barra 4", "barra"}, {"Barra 5", "barra"},
+		{"Barra 6", "barra"}, {"Barra 7", "barra"}, {"Barra 8", "barra"}, {"Barra 9", "barra"}, {"Barra 10", "barra"},
+		{"Salón 1", "salon"}, {"Salón 2", "salon"}, {"Salón 3", "salon"}, {"Salón 4", "salon"}, {"Salón 5", "salon"},
+		{"Salón 6", "salon"}, {"Salón 7", "salon"}, {"Salón 8", "salon"}, {"Salón 9", "salon"}, {"Salón 10", "salon"},
+		{"Salón 11", "salon"}, {"Salón 12", "salon"}, {"Salón 13", "salon"}, {"Salón 14", "salon"}, {"Salón 15", "salon"},
+		{"Salón 16", "salon"}, {"Salón 17", "salon"}, {"Salón 18", "salon"}, {"Salón 19", "salon"},
+	}
+
+	tablesSeeded := 0
+	for _, ts := range tablesToSeed {
+		tid, _ := uuid.NewV7()
+		qrToken := uuid.New().String()
+		if err := queries.UpsertTableByName(ctx, db.UpsertTableByNameParams{
+			ID:      tid,
+			Name:    ts.Name,
+			Zone:    ts.Zone,
+			QrToken: qrToken,
+		}); err != nil {
+			log.Printf("Failed to seed table %s: %v", ts.Name, err)
+		} else {
+			tablesSeeded++
+		}
+	}
+	log.Printf("Seeded %d tables (skipped existing)", tablesSeeded)
 }

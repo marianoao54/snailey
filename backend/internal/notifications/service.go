@@ -2,23 +2,18 @@ package notifications
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
+	"github.com/google/uuid"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/api/option"
-)
-
-type JobType string
-
-const (
-	JobTypeEvent24h JobType = "event_24h"
-	JobTypeEvent3h  JobType = "event_3h"
-	JobTypeBirthday JobType = "birthday"
 )
 
 type Service struct {
@@ -27,13 +22,10 @@ type Service struct {
 }
 
 func NewService(ctx context.Context, q *db.Queries, credentialsJSONPath string) (*Service, error) {
-	// If credentialsJSONPath is empty, we still return the service but it will fail on sending.
-	// This allows the app to boot in dev without FCM keys if we don't need them immediately.
 	var opt option.ClientOption
 	if credentialsJSONPath != "" {
 		opt = option.WithCredentialsFile(credentialsJSONPath)
 	} else {
-		// Try application default credentials
 		opt = option.WithoutAuthentication()
 	}
 
@@ -56,6 +48,15 @@ func NewService(ctx context.Context, q *db.Queries, credentialsJSONPath string) 
 	}, nil
 }
 
+// EventNotificationPayload is the JSON payload stored in broadcast notification jobs.
+type EventNotificationPayload struct {
+	EventTitle    string `json:"event_title"`
+	EventLocation string `json:"event_location"`
+	EventStartsAt string `json:"event_starts_at"`
+	HoursBefore   int    `json:"hours_before"`
+	CustomMessage string `json:"custom_message"`
+}
+
 func (s *Service) ProcessPendingJobs(ctx context.Context, limit int32) error {
 	now := time.Now()
 	jobs, err := s.queries.GetPendingNotificationJobs(ctx, db.GetPendingNotificationJobsParams{
@@ -66,57 +67,178 @@ func (s *Service) ProcessPendingJobs(ctx context.Context, limit int32) error {
 		return fmt.Errorf("get pending jobs: %w", err)
 	}
 
-	for _, job := range jobs {
-		err := s.processJob(ctx, job)
-		status := "sent"
-		var errMsg nulls.NullString
+	if len(jobs) == 0 {
+		return nil
+	}
 
+	// Batch-load customers for specific_customer jobs to avoid N+1
+	var specificCustomerIDs []uuid.UUID
+	for _, j := range jobs {
+		if j.TargetType == "specific_customer" && j.CustomerID.Valid {
+			specificCustomerIDs = append(specificCustomerIDs, j.CustomerID.UUID)
+		}
+	}
+
+	customersByID := make(map[uuid.UUID]db.GetCustomersByIDsRow)
+	if len(specificCustomerIDs) > 0 {
+		customers, err := s.queries.GetCustomersByIDs(ctx, specificCustomerIDs)
 		if err != nil {
-			status = "failed"
-		errMsg = nulls.NewNullStringValid(err.Error())
-			log.Error().Err(err).Str("job_id", job.ID.String()).Msg("failed to process notification job")
+			log.Error().Err(err).Msg("failed to batch-load customers for notification jobs")
 		} else {
-			log.Info().Str("job_id", job.ID.String()).Msg("processed notification job")
+			for _, c := range customers {
+				customersByID[c.ID] = c
+			}
+		}
+	}
+
+	for _, job := range jobs {
+		var processErr error
+
+		switch job.TargetType {
+		case "all_customers":
+			processErr = s.processBroadcastJob(ctx, job)
+		case "specific_customer":
+			processErr = s.processSpecificCustomerJob(ctx, job, customersByID)
+		default:
+			// Legacy jobs without target_type — treat as specific_customer
+			processErr = s.processSpecificCustomerJob(ctx, job, customersByID)
 		}
 
-		errUpdate := s.queries.UpdateNotificationJobStatus(ctx, db.UpdateNotificationJobStatusParams{
+		status := "sent"
+		var errMsg nulls.NullString
+		if processErr != nil {
+			status = "failed"
+			errMsg = nulls.NewNullStringValid(processErr.Error())
+			log.Error().Err(processErr).Str("job_id", job.ID.String()).Str("target_type", job.TargetType).Msg("failed to process notification job")
+		} else {
+			log.Info().Str("job_id", job.ID.String()).Str("target_type", job.TargetType).Msg("processed notification job")
+		}
+
+		if errUpdate := s.queries.UpdateNotificationJobStatus(ctx, db.UpdateNotificationJobStatusParams{
 			ID:           job.ID,
 			Status:       status,
 			ErrorMessage: errMsg,
-		})
-		if errUpdate != nil {
+		}); errUpdate != nil {
 			log.Error().Err(errUpdate).Str("job_id", job.ID.String()).Msg("failed to update job status")
 		}
 	}
 	return nil
 }
 
-func (s *Service) processJob(ctx context.Context, job db.GetPendingNotificationJobsRow) error {
+func (s *Service) processSpecificCustomerJob(ctx context.Context, job db.NotificationJob, customersByID map[uuid.UUID]db.GetCustomersByIDsRow) error {
+	if !job.CustomerID.Valid {
+		return fmt.Errorf("specific_customer job has no customer_id")
+	}
+
+	customer, ok := customersByID[job.CustomerID.UUID]
+	if !ok {
+		return fmt.Errorf("customer %s not found (may have been deleted)", job.CustomerID.UUID)
+	}
+	if !customer.FcmToken.Valid || customer.FcmToken.String == "" {
+		return fmt.Errorf("no fcm token for customer %s", customer.ID)
+	}
+
+	title, body := s.buildSpecificCustomerNotification(job)
+	return s.sendPush(ctx, customer.FcmToken.String, title, body)
+}
+
+func (s *Service) buildSpecificCustomerNotification(job db.NotificationJob) (string, string) {
+	switch job.JobType {
+	case "event_24h":
+		return "¡Evento mañana!", "No te olvides, te esperamos."
+	case "event_3h":
+		return "¡El evento es en 3 horas!", "¡Preparate!"
+	case "birthday":
+		return "¡Feliz Cumpleaños!", "Acercate a la barra a canjear tu regalo."
+	default:
+		return "Snailey Walker", "Tenés una notificación nueva."
+	}
+}
+
+func (s *Service) processBroadcastJob(ctx context.Context, job db.NotificationJob) error {
+	if !job.Payload.Valid {
+		return fmt.Errorf("broadcast job has no payload")
+	}
+
+	var payload EventNotificationPayload
+	if err := json.Unmarshal(job.Payload.RawMessage, &payload); err != nil {
+		return fmt.Errorf("invalid broadcast payload: %w", err)
+	}
+
+	title := "Snailey Walker"
+	body := BuildNotificationBody(payload)
+
+	// Fan-out: get all customers with active FCM token
+	customers, err := s.queries.GetCustomersWithActiveFCMToken(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to fetch customers for broadcast: %w", err)
+	}
+
+	if len(customers) == 0 {
+		log.Info().Str("job_id", job.ID.String()).Msg("broadcast job: no customers with FCM token")
+		return nil
+	}
+
+	sentCount := 0
+	failedCount := 0
+
+	for _, c := range customers {
+		if !c.FcmToken.Valid || c.FcmToken.String == "" {
+			continue
+		}
+		if err := s.sendPush(ctx, c.FcmToken.String, title, body); err != nil {
+			failedCount++
+			log.Warn().Err(err).Str("customer_id", c.ID.String()).Msg("broadcast push failed")
+			continue
+		}
+		sentCount++
+	}
+
+	log.Info().
+		Str("job_id", job.ID.String()).
+		Int("sent", sentCount).
+		Int("failed", failedCount).
+		Int("total_customers", len(customers)).
+		Msg("broadcast job processed")
+
+	// If ALL failed → mark failed for retry
+	if sentCount == 0 && failedCount > 0 {
+		return fmt.Errorf("all %d sends failed", failedCount)
+	}
+
+	return nil
+}
+
+// BuildNotificationBody constructs the push body from an event notification payload,
+// applying placeholder replacement for {title} and {location}.
+func BuildNotificationBody(p EventNotificationPayload) string {
+	if p.CustomMessage != "" {
+		body := p.CustomMessage
+		body = strings.ReplaceAll(body, "{title}", p.EventTitle)
+		location := p.EventLocation
+		if location == "" {
+			location = "Snailey Walker"
+		}
+		body = strings.ReplaceAll(body, "{location}", location)
+		return body
+	}
+
+	// Default template (TD-007 will make this configurable from settings)
+	if p.HoursBefore >= 24 {
+		return fmt.Sprintf("Mañana: %s", p.EventTitle)
+	} else if p.HoursBefore >= 3 {
+		return fmt.Sprintf("En %dhs: %s", p.HoursBefore, p.EventTitle)
+	}
+	return fmt.Sprintf("¡Empieza pronto! %s", p.EventTitle)
+}
+
+func (s *Service) sendPush(ctx context.Context, token, title, body string) error {
 	if s.fcm == nil {
 		return fmt.Errorf("FCM client not initialized")
 	}
-	if !job.FcmToken.Valid || job.FcmToken.String == "" {
-		return fmt.Errorf("no fcm token for customer")
-	}
-
-	var title, body string
-
-	switch JobType(job.JobType) {
-	case JobTypeEvent24h:
-		title = "¡Evento mañana!"
-		body = "No te olvides, te esperamos."
-	case JobTypeEvent3h:
-		title = "¡El evento es en 3 horas!"
-		body = "¡Preparate!"
-	case JobTypeBirthday:
-		title = "¡Feliz Cumpleaños!"
-		body = "Acercate a la barra a canjear tu regalo."
-	default:
-		return fmt.Errorf("unknown job type: %s", job.JobType)
-	}
 
 	msg := &messaging.Message{
-		Token: job.FcmToken.String,
+		Token: token,
 		Notification: &messaging.Notification{
 			Title: title,
 			Body:  body,

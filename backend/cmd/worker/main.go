@@ -132,6 +132,8 @@ func processBirthdays(ctx context.Context, q *db.Queries) {
 			JobType:     "birthday",
 			Payload:     pqtype.NullRawMessage{RawMessage: payloadJSON, Valid: true},
 			ScheduledAt: time.Now(),
+			EventID:     nulls.NullUUID{Valid: false},
+			TargetType:  "specific_customer",
 		})
 	}
 	log.Info().Int("count", len(customers)).Msg("Issued birthday coupons")

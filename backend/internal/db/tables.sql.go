@@ -13,20 +13,26 @@ import (
 
 const createTable = `-- name: CreateTable :one
 INSERT INTO tables (
-    id, name, qr_token
+    id, name, zone, qr_token
 ) VALUES (
-    $1, $2, $3
-) RETURNING id, name, qr_token, created_at, updated_at
+    $1, $2, $3, $4
+) RETURNING id, name, qr_token, created_at, updated_at, zone
 `
 
 type CreateTableParams struct {
 	ID      uuid.UUID `json:"id"`
 	Name    string    `json:"name"`
+	Zone    string    `json:"zone"`
 	QrToken string    `json:"qr_token"`
 }
 
 func (q *Queries) CreateTable(ctx context.Context, arg CreateTableParams) (Table, error) {
-	row := q.db.QueryRowContext(ctx, createTable, arg.ID, arg.Name, arg.QrToken)
+	row := q.db.QueryRowContext(ctx, createTable,
+		arg.ID,
+		arg.Name,
+		arg.Zone,
+		arg.QrToken,
+	)
 	var i Table
 	err := row.Scan(
 		&i.ID,
@@ -34,6 +40,7 @@ func (q *Queries) CreateTable(ctx context.Context, arg CreateTableParams) (Table
 		&i.QrToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Zone,
 	)
 	return i, err
 }
@@ -48,7 +55,7 @@ func (q *Queries) DeleteTable(ctx context.Context, id uuid.UUID) error {
 }
 
 const getTableByID = `-- name: GetTableByID :one
-SELECT id, name, qr_token, created_at, updated_at FROM tables WHERE id = $1 LIMIT 1
+SELECT id, name, qr_token, created_at, updated_at, zone FROM tables WHERE id = $1 LIMIT 1
 `
 
 func (q *Queries) GetTableByID(ctx context.Context, id uuid.UUID) (Table, error) {
@@ -60,12 +67,13 @@ func (q *Queries) GetTableByID(ctx context.Context, id uuid.UUID) (Table, error)
 		&i.QrToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Zone,
 	)
 	return i, err
 }
 
 const getTableByToken = `-- name: GetTableByToken :one
-SELECT id, name, qr_token, created_at, updated_at FROM tables WHERE qr_token = $1 LIMIT 1
+SELECT id, name, qr_token, created_at, updated_at, zone FROM tables WHERE qr_token = $1 LIMIT 1
 `
 
 func (q *Queries) GetTableByToken(ctx context.Context, qrToken string) (Table, error) {
@@ -77,12 +85,13 @@ func (q *Queries) GetTableByToken(ctx context.Context, qrToken string) (Table, e
 		&i.QrToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Zone,
 	)
 	return i, err
 }
 
 const listTables = `-- name: ListTables :many
-SELECT id, name, qr_token, created_at, updated_at FROM tables ORDER BY name ASC
+SELECT id, name, qr_token, created_at, updated_at, zone FROM tables ORDER BY zone ASC, name ASC
 `
 
 func (q *Queries) ListTables(ctx context.Context) ([]Table, error) {
@@ -100,6 +109,7 @@ func (q *Queries) ListTables(ctx context.Context) ([]Table, error) {
 			&i.QrToken,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Zone,
 		); err != nil {
 			return nil, err
 		}
@@ -116,18 +126,19 @@ func (q *Queries) ListTables(ctx context.Context) ([]Table, error) {
 
 const updateTable = `-- name: UpdateTable :one
 UPDATE tables
-SET name = $2, updated_at = now()
+SET name = $2, zone = $3, updated_at = now()
 WHERE id = $1
-RETURNING id, name, qr_token, created_at, updated_at
+RETURNING id, name, qr_token, created_at, updated_at, zone
 `
 
 type UpdateTableParams struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
+	Zone string    `json:"zone"`
 }
 
 func (q *Queries) UpdateTable(ctx context.Context, arg UpdateTableParams) (Table, error) {
-	row := q.db.QueryRowContext(ctx, updateTable, arg.ID, arg.Name)
+	row := q.db.QueryRowContext(ctx, updateTable, arg.ID, arg.Name, arg.Zone)
 	var i Table
 	err := row.Scan(
 		&i.ID,
@@ -135,6 +146,30 @@ func (q *Queries) UpdateTable(ctx context.Context, arg UpdateTableParams) (Table
 		&i.QrToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Zone,
 	)
 	return i, err
+}
+
+const upsertTableByName = `-- name: UpsertTableByName :exec
+INSERT INTO tables (id, name, zone, qr_token)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (name) DO UPDATE SET zone = EXCLUDED.zone
+`
+
+type UpsertTableByNameParams struct {
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	Zone    string    `json:"zone"`
+	QrToken string    `json:"qr_token"`
+}
+
+func (q *Queries) UpsertTableByName(ctx context.Context, arg UpsertTableByNameParams) error {
+	_, err := q.db.ExecContext(ctx, upsertTableByName,
+		arg.ID,
+		arg.Name,
+		arg.Zone,
+		arg.QrToken,
+	)
+	return err
 }

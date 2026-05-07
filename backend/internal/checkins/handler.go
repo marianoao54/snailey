@@ -34,6 +34,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Get("/", h.ListTables)
 	r.Post("/", h.CreateTable)
+	r.Get("/qr-stickers.pdf", h.GenerateQRStickersPDF)
 	r.Put("/{id}", h.UpdateTable)
 	r.Delete("/{id}", h.DeleteTable)
 }
@@ -116,6 +117,7 @@ func (h *Handler) ListTables(w http.ResponseWriter, r *http.Request) {
 
 type CreateTablePayload struct {
 	Name string `json:"name" validate:"required"`
+	Zone string `json:"zone"`
 }
 
 func (h *Handler) CreateTable(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +137,7 @@ func (h *Handler) CreateTable(w http.ResponseWriter, r *http.Request) {
 	table, err := h.queries.CreateTable(r.Context(), db.CreateTableParams{
 		ID:      id,
 		Name:    payload.Name,
+		Zone:    payload.Zone,
 		QrToken: qrToken,
 	})
 	if err != nil {
@@ -151,7 +154,10 @@ func (h *Handler) UpdateTable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var payload CreateTablePayload
+	var payload struct {
+		Name string `json:"name" validate:"required"`
+		Zone string `json:"zone"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		httperr.RespondError(w, err, "BAD_REQUEST", "Invalid body", http.StatusBadRequest)
 		return
@@ -160,6 +166,7 @@ func (h *Handler) UpdateTable(w http.ResponseWriter, r *http.Request) {
 	table, err := h.queries.UpdateTable(r.Context(), db.UpdateTableParams{
 		ID:   id,
 		Name: payload.Name,
+		Zone: payload.Zone,
 	})
 	if err != nil {
 		httperr.RespondError(w, err, "INTERNAL_ERROR", "Failed to update table", http.StatusInternalServerError)

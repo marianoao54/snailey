@@ -3,6 +3,12 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import NotificationSchedulesEditor from "@/components/admin/notification-schedules-editor";
+
+interface NotificationSchedule {
+  hours_before: number;
+  custom_message: string;
+}
 
 export default function NewEventPage() {
   const { data: session }: any = useSession();
@@ -14,10 +20,27 @@ export default function NewEventPage() {
   const [endsAt, setEndsAt] = useState("");
   const [location, setLocation] = useState("");
   const [ticketUrl, setTicketUrl] = useState("");
+  const [schedules, setSchedules] = useState<NotificationSchedule[]>([
+    { hours_before: 24, custom_message: "" },
+    { hours_before: 3, custom_message: "" },
+  ]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'}/v1/admin/events`, {
+    setSaving(true);
+    setError("");
+
+    // Sort schedules by hours_before DESC before sending
+    const sortedSchedules = [...schedules]
+      .sort((a, b) => b.hours_before - a.hours_before)
+      .map(s => ({
+        hours_before: s.hours_before,
+        custom_message: s.custom_message || null,
+      }));
+
+    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'}/v1/admin/events`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -30,8 +53,17 @@ export default function NewEventPage() {
         ends_at: endsAt ? new Date(endsAt).toISOString() : undefined,
         location: location || undefined,
         ticket_url: ticketUrl || undefined,
+        notification_schedules: sortedSchedules,
       }),
     });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data?.error?.message || "Error al crear evento");
+      setSaving(false);
+      return;
+    }
+
     router.push("/admin/events");
     router.refresh();
   };
@@ -68,8 +100,22 @@ export default function NewEventPage() {
           <label className="block text-sm mb-1.5 text-[var(--text-muted)] font-medium">URL de Tickets (opcional)</label>
           <input type="url" className={inputClass} value={ticketUrl} onChange={e => setTicketUrl(e.target.value)} placeholder="https://..." />
         </div>
+
+        <hr className="border-[var(--border)]" />
+
+        <NotificationSchedulesEditor schedules={schedules} onChange={setSchedules} />
+
         <p className="text-xs text-[var(--text-muted)]">El evento se creará como borrador. Publicalo desde la lista de eventos.</p>
-        <button type="submit" className="mt-2 bg-[var(--brand)] text-black font-semibold p-2.5 rounded-lg hover:bg-[var(--brand-light)] transition-colors">Guardar Evento</button>
+
+        {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="mt-2 bg-[var(--brand)] text-black font-semibold p-2.5 rounded-lg hover:bg-[var(--brand-light)] transition-colors disabled:opacity-50"
+        >
+          {saving ? "Guardando..." : "Guardar Evento"}
+        </button>
       </form>
     </div>
   );

@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
+import PublishButton from "@/components/admin/publish-button";
 
 async function getEvents(token: string) {
   const apiUrl = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
@@ -46,11 +47,7 @@ export default async function EventsPage() {
                 <td className="p-4 font-medium">{e.title}</td>
                 <td className="p-4 text-sm text-[var(--text-muted)]">{e.location || 'Snailey Walker'}</td>
                 <td className="p-4">
-                  {e.is_published ? (
-                    <span className="text-xs px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-medium">Publicado</span>
-                  ) : (
-                    <span className="text-xs px-2 py-1 rounded-full bg-amber-500/20 text-amber-400 font-medium">Borrador</span>
-                  )}
+                  <PublishButton eventId={e.id} isPublished={e.is_published} token={session.accessToken} />
                 </td>
               </tr>
             ))}

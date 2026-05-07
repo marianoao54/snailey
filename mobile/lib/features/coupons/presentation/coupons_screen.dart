@@ -33,7 +33,7 @@ class CouponsScreen extends ConsumerWidget {
           return ListView.separated(
             padding: const EdgeInsets.all(24),
             itemCount: couponsList.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 16),
+            separatorBuilder: (context, index) => const SizedBox(height: 16),
             itemBuilder: (context, index) {
               final coupon = couponsList[index];
               final rewardType = coupon['reward_type'] ?? 'Cupón';

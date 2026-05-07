@@ -2,6 +2,7 @@ package checkins
 
 import (
 	"bytes"
+	_ "embed"
 	"fmt"
 	"net/http"
 
@@ -9,6 +10,9 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
 	qrcode "github.com/skip2/go-qrcode"
 )
+
+//go:embed logo.png
+var logoPNG []byte
 
 func (h *Handler) GenerateQRStickersPDF(w http.ResponseWriter, r *http.Request) {
 	tables, err := h.queries.ListTables(r.Context())
@@ -43,41 +47,54 @@ func (h *Handler) GenerateQRStickersPDF(w http.ResponseWriter, r *http.Request) 
 		cols = 2
 		rows = 2
 
-		// Sticker dimensions (~70x100mm)
-		stickerW = 85.0
-		stickerH = 120.0
+		// Sticker dimensions (~90x130mm)
+		stickerW = 90.0
+		stickerH = 130.0
 
-		// Margins to center the grid
+		// Margins to center the grid on the page
 		marginX = (pageW - cols*stickerW) / (cols + 1)
 		marginY = (pageH - rows*stickerH) / (rows + 1)
 
 		// QR size inside sticker
 		qrSize = 55.0
+
+		// Logo size
+		logoW = 18.0
+		logoH = 18.0
 	)
 
 	pdf := gofpdf.New("P", "mm", "A4", "")
 	pdf.SetAutoPageBreak(false, 0)
+
+	// Create a UTF-8 translator for cp1252 (handles á, é, í, ó, ú, ñ)
+	tr := pdf.UnicodeTranslatorFromDescriptor("")
+
+	// Register the embedded logo
+	logoReader := bytes.NewReader(logoPNG)
+	pdf.RegisterImageOptionsReader("sw_logo", gofpdf.ImageOptions{ImageType: "PNG"}, logoReader)
 
 	for i, table := range tables {
 		slot := i % (cols * rows)
 		if slot == 0 {
 			pdf.AddPage()
 
-			// Draw cut guide lines
-			pdf.SetDrawColor(200, 200, 200)
-			pdf.SetLineWidth(0.2)
+			// Background: white page (default)
+			// Draw subtle cut guide lines (thin gray dashes)
+			pdf.SetDrawColor(190, 190, 190)
+			pdf.SetLineWidth(0.15)
+			pdf.SetDashPattern([]float64{2, 2}, 0)
+
+			// Vertical guide lines between columns and at edges
 			for c := 0; c <= cols; c++ {
 				x := marginX + float64(c)*stickerW
-				if c > 0 && c < cols {
-					x = marginX*float64(c) + float64(c)*stickerW
-				}
-				x = marginX + float64(c)*stickerW
-				pdf.Line(x, 5, x, pageH-5)
+				pdf.Line(x, marginY-3, x, pageH-marginY+3)
 			}
+			// Horizontal guide lines between rows and at edges
 			for row := 0; row <= rows; row++ {
 				y := marginY + float64(row)*stickerH
-				pdf.Line(5, y, pageW-5, y)
+				pdf.Line(marginX-3, y, pageW-marginX+3, y)
 			}
+			pdf.SetDashPattern([]float64{}, 0) // Reset dash
 		}
 
 		col := slot % cols
@@ -86,42 +103,53 @@ func (h *Handler) GenerateQRStickersPDF(w http.ResponseWriter, r *http.Request) 
 		x := marginX + float64(col)*stickerW
 		y := marginY + float64(row)*stickerH
 
-		// Generate QR code image
+		// ─── Sticker content ───
+
+		// 1. Logo centered at top
+		logoX := x + (stickerW-logoW)/2
+		logoY := y + 8
+		pdf.ImageOptions("sw_logo", logoX, logoY, logoW, logoH, false, gofpdf.ImageOptions{ImageType: "PNG"}, 0, "")
+
+		// 2. "SNAILEY WALKER" text under logo
+		pdf.SetFont("Helvetica", "", 6)
+		pdf.SetTextColor(120, 120, 120)
+		pdf.SetXY(x, logoY+logoH+2)
+		pdf.CellFormat(stickerW, 4, "SNAILEY WALKER", "", 0, "C", false, 0, "")
+
+		// 3. Thin separator line
+		lineY := logoY + logoH + 8
+		pdf.SetDrawColor(210, 210, 210)
+		pdf.SetLineWidth(0.3)
+		pdf.SetDashPattern([]float64{}, 0)
+		pdf.Line(x+15, lineY, x+stickerW-15, lineY)
+
+		// 4. Generate QR code image
 		qrPNG, err := qrcode.Encode(table.QrToken, qrcode.Medium, 256)
 		if err != nil {
 			continue
 		}
 
-		// Register QR image
 		imgName := fmt.Sprintf("qr_%d", i)
-		reader := bytes.NewReader(qrPNG)
-		pdf.RegisterImageOptionsReader(imgName, gofpdf.ImageOptions{ImageType: "PNG"}, reader)
+		qrReader := bytes.NewReader(qrPNG)
+		pdf.RegisterImageOptionsReader(imgName, gofpdf.ImageOptions{ImageType: "PNG"}, qrReader)
 
-		// Center QR in sticker
+		// Center QR below separator
 		qrX := x + (stickerW-qrSize)/2
-		qrY := y + 12
+		qrY := lineY + 4
 		pdf.ImageOptions(imgName, qrX, qrY, qrSize, qrSize, false, gofpdf.ImageOptions{ImageType: "PNG"}, 0, "")
 
-		// Table name - large, centered
+		// 5. Table name — large, bold, centered
 		pdf.SetFont("Helvetica", "B", 16)
-		pdf.SetTextColor(0, 0, 0)
-		nameY := qrY + qrSize + 8
+		pdf.SetTextColor(20, 20, 20)
+		nameY := qrY + qrSize + 4
 		pdf.SetXY(x, nameY)
-		pdf.CellFormat(stickerW, 8, table.Name, "", 0, "C", false, 0, "")
+		pdf.CellFormat(stickerW, 7, tr(table.Name), "", 0, "C", false, 0, "")
 
-		// Subtitle
-		pdf.SetFont("Helvetica", "", 9)
+		// 6. Subtitle — instructional text
+		pdf.SetFont("Helvetica", "", 8)
 		pdf.SetTextColor(100, 100, 100)
-		pdf.SetXY(x, nameY+10)
-		pdf.CellFormat(stickerW, 5, "Escane"+string(rune(0xE1))+" para sumar puntos", "", 0, "C", false, 0, "")
-
-		// Zone label if present
-		if table.Zone != "" {
-			pdf.SetFont("Helvetica", "I", 8)
-			pdf.SetTextColor(150, 150, 150)
-			pdf.SetXY(x, y+4)
-			pdf.CellFormat(stickerW, 4, table.Zone, "", 0, "C", false, 0, "")
-		}
+		pdf.SetXY(x, nameY+8)
+		pdf.CellFormat(stickerW, 5, tr("Escanea para sumar puntos"), "", 0, "C", false, 0, "")
 	}
 
 	w.Header().Set("Content-Type", "application/pdf")

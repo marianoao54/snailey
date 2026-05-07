@@ -27,6 +27,7 @@
 - ✅ P1.2: `POST /v1/auth/refresh` real con rotación y detección de reuso
 - ✅ P1.3: Events schema completo (spec §4) + `GET /v1/events/:id` (TD-003 + TD-006 + Q2)
 - ✅ P1.4: Publish/unpublish endpoints + broadcast notification jobs (TD-004 + TD-109 + TD-113 parcial)
+- ✅ B1c: UX terminations — 3 fixes (event rows clickable, customer combobox, validate camera+manual)
 - ⏳ Resolver 3 "Dudas del Spec" restantes (Q1, Q3, Q4)
 
 **Strategic context:** sin presión de tiempo. Trabajamos metódicamente, un item del audit por turno, con verificación entre cada uno.
@@ -137,6 +138,7 @@
 - **[2026-05-07]** **P1.6 RESUELTO: PATCH /v1/me + Flutter edit profile (TD-005).** (1) Handler `UpdateMe` en auth package: payload con 4 campos opcionales via punteros (`*string`), silenciosamente ignora campos no editables (phone, points, tier). (2) Query `UpdateCustomerProfile` con `sqlc.narg` para partial updates NULL-safe. (3) Validaciones: first_name/last_name 1-100 chars, email via `net/mail`, birthday 18-100 años. (4) Response filtrada `UpdateMeResponse` sin `current_points`, `tier_id`, `fcm_token`. (5) Audit log con `fields_changed` array (sin valores por privacidad). (6) Flutter: `edit_profile_screen.dart` con date picker, phone disabled con 🔒, inline validation, change detection (botón disabled si no hay cambios). (7) Ruta `/profile/edit` registrada en router, botón editar en AppBar + lista de profile_screen. (8) API method `updateProfile` añadido a retrofit ApiClient. **TD-005 resuelto.**
 - **[2026-05-07]** **🎯 SANEAMIENTO P1 DEL AUDIT COMPLETO.** Items resueltos: TD-001/TD-002/TD-003/TD-004/TD-005/TD-006/TD-007/TD-008. Bonus resueltos: TD-109 (CORS), Q2 (required_tier_id), Q4 (birthday push hardcoded). TDs nuevos creados durante saneamiento: TD-009, TD-010, TD-011, TD-012, TD-223, TD-224, TD-225, TD-226, TD-228, TD-229. Próximo: items P2 del audit o decisión estratégica de Mariano.
 - **[2026-05-07]** **P2.1 RESUELTO: Mobile sanity check + saneamiento (TD-230).** (1) `flutter_localizations` agregado a pubspec — resuelve 8 errores de análisis en l10n. (2) MaterialApp ahora conecta delegates + `locale: 'es'`. (3) Deprecated `setScreenBrightness`/`resetScreenBrightness` migrados a `setApplicationScreenBrightness`/`resetApplicationScreenBrightness`. (4) `unnecessary_underscores` lint fix en coupons_screen.dart. (5) `flutter_secure_storage` 10.0.0→10.1.0 (minor). (6) Flutter analyze: **0 issues** (era 12). (7) Tests: 11 pasando (era 0 funcionales). Nuevos: api_client_test (3), phone_screen_test (3), edit_profile_screen_test (3), widget_test (1 reescrito), fcm_test (1 existente). (8) README.md con setup, tests, FCM docs. (9) **HALLAZGO CRÍTICO**: Firebase nunca fue configurado — no hay `google-services.json`, no hay `Firebase.initializeApp()` en main.dart, Google Services plugin no aplicado en build.gradle.kts. Push notifications no funcionan. Registrado como TD-232 (soft-launch blocker). **TD-230 resuelto.**
+- **[2026-05-07]** **B1c RESUELTO: 3 UX terminations pendientes desde audit.** (1) Event rows clickable: extraído `EventRowsClient` client component con `onClick` + `router.push` en toda la fila, `stopPropagation` en PublishButton. Pantalla detalle `/admin/events/[id]` ya existía completa. (2) Customer combobox en `/admin/transactions/new`: reemplazado UUID input crudo por `CustomerCombobox` con debounce 300ms, mínimo 2 chars, max 10 resultados, búsqueda via API proxy existente `/api/customers?search=`. Toast feedback en submit. Sin dependencias nuevas (no cmdk/shadcn). (3) Validate page reescrita: corregido endpoint de `/v1/admin/validate` (no existía) a `/v1/admin/coupons/validate` (real). Agregado toggle cámara/manual, dynamic import de html5-qrcode, state machine (idle→scanning→result/error), fallback manual para input de código, detalle de cupón en resultado exitoso, cleanup de cámara en unmount. **TD-105 confirmado: validate+redeem unificados, scan redime directamente.**
 
 ---
 
@@ -227,9 +229,12 @@ Detectadas durante audit del 2026-05-06. Ítems que **están en el código pero 
 
 ## Files Touched This Session
 
-_(Reset al inicio de cada sesión — al cierre, mover info relevante a Decisions Log)_
-
-_(Actualmente: cleanup de state.md por Mariano, 2026-05-06)_
+- `web/app/(admin)/admin/events/page.tsx` — extracted tbody to client component
+- `web/app/(admin)/admin/events/event-rows-client.tsx` — [NEW] clickable event rows
+- `web/app/(admin)/admin/transactions/new/page.tsx` — replaced UUID input with CustomerCombobox
+- `web/components/admin/customer-combobox.tsx` — [NEW] searchable customer selector
+- `web/app/(admin)/admin/validate/page.tsx` — rewritten with camera/manual toggle, correct endpoint
+- `.agent/state.md` — B1c decisions log entry
 
 ---
 

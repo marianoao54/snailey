@@ -21,6 +21,9 @@ abstract class ApiClient {
   @GET("/auth/me")
   Future<dynamic> getMe(@Header('Authorization') String token);
 
+  @PATCH("/auth/me")
+  Future<dynamic> updateProfile(@Header('Authorization') String token, @Body() Map<String, dynamic> body);
+
   @GET("/auth/qr")
   Future<dynamic> getQr(@Header('Authorization') String token);
 

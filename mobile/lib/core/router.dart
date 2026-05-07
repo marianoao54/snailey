@@ -6,6 +6,7 @@ import '../../features/auth/presentation/register_screen.dart';
 
 import '../../core/main_layout.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/niveles_list_screen.dart';
 
 final router = GoRouter(
@@ -36,6 +37,10 @@ final router = GoRouter(
     GoRoute(
       path: '/profile',
       builder: (context, state) => const ProfileScreen(),
+    ),
+    GoRoute(
+      path: '/profile/edit',
+      builder: (context, state) => const EditProfileScreen(),
     ),
     GoRoute(
       path: '/niveles',

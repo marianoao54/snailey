@@ -1,10 +1,9 @@
 -- name: CreateEvent :one
 INSERT INTO events (
     id, title, description, hero_image_url, starts_at, ends_at,
-    location, ticket_url, is_published,
-    send_24h_notification, send_3h_notification, custom_notification_message
+    location, ticket_url, is_published, notification_schedules
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.arg('notification_schedules')::jsonb
 )
 RETURNING *;
 
@@ -34,11 +33,19 @@ SET title = COALESCE(sqlc.narg('title'), title),
     location = COALESCE(sqlc.narg('location'), location),
     ticket_url = COALESCE(sqlc.narg('ticket_url'), ticket_url),
     is_published = COALESCE(sqlc.narg('is_published'), is_published),
-    send_24h_notification = COALESCE(sqlc.narg('send_24h_notification'), send_24h_notification),
-    send_3h_notification = COALESCE(sqlc.narg('send_3h_notification'), send_3h_notification),
-    custom_notification_message = COALESCE(sqlc.narg('custom_notification_message'), custom_notification_message),
+    notification_schedules = COALESCE(sqlc.narg('notification_schedules'), notification_schedules),
     updated_at = now()
 WHERE id = @id
+RETURNING *;
+
+-- name: PublishEvent :one
+UPDATE events SET is_published = true, updated_at = now()
+WHERE id = $1 AND is_published = false
+RETURNING *;
+
+-- name: UnpublishEvent :one
+UPDATE events SET is_published = false, updated_at = now()
+WHERE id = $1 AND is_published = true
 RETURNING *;
 
 -- name: DeleteEvent :exec

@@ -8,36 +8,35 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
+	"github.com/sqlc-dev/pqtype"
 )
 
 const createEvent = `-- name: CreateEvent :one
 INSERT INTO events (
     id, title, description, hero_image_url, starts_at, ends_at,
-    location, ticket_url, is_published,
-    send_24h_notification, send_3h_notification, custom_notification_message
+    location, ticket_url, is_published, notification_schedules
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb
 )
-RETURNING id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, send_24h_notification, send_3h_notification, custom_notification_message
+RETURNING id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, notification_schedules
 `
 
 type CreateEventParams struct {
-	ID                        uuid.UUID        `json:"id"`
-	Title                     string           `json:"title"`
-	Description               nulls.NullString `json:"description"`
-	HeroImageUrl              nulls.NullString `json:"hero_image_url"`
-	StartsAt                  time.Time        `json:"starts_at"`
-	EndsAt                    nulls.NullTime   `json:"ends_at"`
-	Location                  string           `json:"location"`
-	TicketUrl                 nulls.NullString `json:"ticket_url"`
-	IsPublished               bool             `json:"is_published"`
-	Send24hNotification       bool             `json:"send_24h_notification"`
-	Send3hNotification        bool             `json:"send_3h_notification"`
-	CustomNotificationMessage nulls.NullString `json:"custom_notification_message"`
+	ID                    uuid.UUID        `json:"id"`
+	Title                 string           `json:"title"`
+	Description           nulls.NullString `json:"description"`
+	HeroImageUrl          nulls.NullString `json:"hero_image_url"`
+	StartsAt              time.Time        `json:"starts_at"`
+	EndsAt                nulls.NullTime   `json:"ends_at"`
+	Location              string           `json:"location"`
+	TicketUrl             nulls.NullString `json:"ticket_url"`
+	IsPublished           bool             `json:"is_published"`
+	NotificationSchedules json.RawMessage  `json:"notification_schedules"`
 }
 
 func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error) {
@@ -51,9 +50,7 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		arg.Location,
 		arg.TicketUrl,
 		arg.IsPublished,
-		arg.Send24hNotification,
-		arg.Send3hNotification,
-		arg.CustomNotificationMessage,
+		arg.NotificationSchedules,
 	)
 	var i Event
 	err := row.Scan(
@@ -68,9 +65,7 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		&i.EndsAt,
 		&i.Location,
 		&i.TicketUrl,
-		&i.Send24hNotification,
-		&i.Send3hNotification,
-		&i.CustomNotificationMessage,
+		&i.NotificationSchedules,
 	)
 	return i, err
 }
@@ -85,7 +80,7 @@ func (q *Queries) DeleteEvent(ctx context.Context, id uuid.UUID) error {
 }
 
 const getAllEvents = `-- name: GetAllEvents :many
-SELECT id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, send_24h_notification, send_3h_notification, custom_notification_message FROM events
+SELECT id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, notification_schedules FROM events
 ORDER BY starts_at DESC
 `
 
@@ -110,9 +105,7 @@ func (q *Queries) GetAllEvents(ctx context.Context) ([]Event, error) {
 			&i.EndsAt,
 			&i.Location,
 			&i.TicketUrl,
-			&i.Send24hNotification,
-			&i.Send3hNotification,
-			&i.CustomNotificationMessage,
+			&i.NotificationSchedules,
 		); err != nil {
 			return nil, err
 		}
@@ -128,7 +121,7 @@ func (q *Queries) GetAllEvents(ctx context.Context) ([]Event, error) {
 }
 
 const getEventByID = `-- name: GetEventByID :one
-SELECT id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, send_24h_notification, send_3h_notification, custom_notification_message FROM events WHERE id = $1
+SELECT id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, notification_schedules FROM events WHERE id = $1
 `
 
 func (q *Queries) GetEventByID(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -146,15 +139,13 @@ func (q *Queries) GetEventByID(ctx context.Context, id uuid.UUID) (Event, error)
 		&i.EndsAt,
 		&i.Location,
 		&i.TicketUrl,
-		&i.Send24hNotification,
-		&i.Send3hNotification,
-		&i.CustomNotificationMessage,
+		&i.NotificationSchedules,
 	)
 	return i, err
 }
 
 const getPublishedEventByID = `-- name: GetPublishedEventByID :one
-SELECT id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, send_24h_notification, send_3h_notification, custom_notification_message FROM events
+SELECT id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, notification_schedules FROM events
 WHERE id = $1 AND is_published = true
 `
 
@@ -173,15 +164,13 @@ func (q *Queries) GetPublishedEventByID(ctx context.Context, id uuid.UUID) (Even
 		&i.EndsAt,
 		&i.Location,
 		&i.TicketUrl,
-		&i.Send24hNotification,
-		&i.Send3hNotification,
-		&i.CustomNotificationMessage,
+		&i.NotificationSchedules,
 	)
 	return i, err
 }
 
 const getPublishedEvents = `-- name: GetPublishedEvents :many
-SELECT id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, send_24h_notification, send_3h_notification, custom_notification_message FROM events
+SELECT id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, notification_schedules FROM events
 WHERE is_published = true AND starts_at > now() - interval '24 hours'
 ORDER BY starts_at ASC
 `
@@ -207,9 +196,7 @@ func (q *Queries) GetPublishedEvents(ctx context.Context) ([]Event, error) {
 			&i.EndsAt,
 			&i.Location,
 			&i.TicketUrl,
-			&i.Send24hNotification,
-			&i.Send3hNotification,
-			&i.CustomNotificationMessage,
+			&i.NotificationSchedules,
 		); err != nil {
 			return nil, err
 		}
@@ -224,6 +211,58 @@ func (q *Queries) GetPublishedEvents(ctx context.Context) ([]Event, error) {
 	return items, nil
 }
 
+const publishEvent = `-- name: PublishEvent :one
+UPDATE events SET is_published = true, updated_at = now()
+WHERE id = $1 AND is_published = false
+RETURNING id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, notification_schedules
+`
+
+func (q *Queries) PublishEvent(ctx context.Context, id uuid.UUID) (Event, error) {
+	row := q.db.QueryRowContext(ctx, publishEvent, id)
+	var i Event
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.StartsAt,
+		&i.HeroImageUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsPublished,
+		&i.EndsAt,
+		&i.Location,
+		&i.TicketUrl,
+		&i.NotificationSchedules,
+	)
+	return i, err
+}
+
+const unpublishEvent = `-- name: UnpublishEvent :one
+UPDATE events SET is_published = false, updated_at = now()
+WHERE id = $1 AND is_published = true
+RETURNING id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, notification_schedules
+`
+
+func (q *Queries) UnpublishEvent(ctx context.Context, id uuid.UUID) (Event, error) {
+	row := q.db.QueryRowContext(ctx, unpublishEvent, id)
+	var i Event
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.StartsAt,
+		&i.HeroImageUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsPublished,
+		&i.EndsAt,
+		&i.Location,
+		&i.TicketUrl,
+		&i.NotificationSchedules,
+	)
+	return i, err
+}
+
 const updateEvent = `-- name: UpdateEvent :one
 UPDATE events
 SET title = COALESCE($1, title),
@@ -234,27 +273,23 @@ SET title = COALESCE($1, title),
     location = COALESCE($6, location),
     ticket_url = COALESCE($7, ticket_url),
     is_published = COALESCE($8, is_published),
-    send_24h_notification = COALESCE($9, send_24h_notification),
-    send_3h_notification = COALESCE($10, send_3h_notification),
-    custom_notification_message = COALESCE($11, custom_notification_message),
+    notification_schedules = COALESCE($9, notification_schedules),
     updated_at = now()
-WHERE id = $12
-RETURNING id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, send_24h_notification, send_3h_notification, custom_notification_message
+WHERE id = $10
+RETURNING id, title, description, starts_at, hero_image_url, created_at, updated_at, is_published, ends_at, location, ticket_url, notification_schedules
 `
 
 type UpdateEventParams struct {
-	Title                     nulls.NullString `json:"title"`
-	Description               nulls.NullString `json:"description"`
-	HeroImageUrl              nulls.NullString `json:"hero_image_url"`
-	StartsAt                  nulls.NullTime   `json:"starts_at"`
-	EndsAt                    nulls.NullTime   `json:"ends_at"`
-	Location                  nulls.NullString `json:"location"`
-	TicketUrl                 nulls.NullString `json:"ticket_url"`
-	IsPublished               sql.NullBool     `json:"is_published"`
-	Send24hNotification       sql.NullBool     `json:"send_24h_notification"`
-	Send3hNotification        sql.NullBool     `json:"send_3h_notification"`
-	CustomNotificationMessage nulls.NullString `json:"custom_notification_message"`
-	ID                        uuid.UUID        `json:"id"`
+	Title                 nulls.NullString      `json:"title"`
+	Description           nulls.NullString      `json:"description"`
+	HeroImageUrl          nulls.NullString      `json:"hero_image_url"`
+	StartsAt              nulls.NullTime        `json:"starts_at"`
+	EndsAt                nulls.NullTime        `json:"ends_at"`
+	Location              nulls.NullString      `json:"location"`
+	TicketUrl             nulls.NullString      `json:"ticket_url"`
+	IsPublished           sql.NullBool          `json:"is_published"`
+	NotificationSchedules pqtype.NullRawMessage `json:"notification_schedules"`
+	ID                    uuid.UUID             `json:"id"`
 }
 
 func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event, error) {
@@ -267,9 +302,7 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		arg.Location,
 		arg.TicketUrl,
 		arg.IsPublished,
-		arg.Send24hNotification,
-		arg.Send3hNotification,
-		arg.CustomNotificationMessage,
+		arg.NotificationSchedules,
 		arg.ID,
 	)
 	var i Event
@@ -285,9 +318,7 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		&i.EndsAt,
 		&i.Location,
 		&i.TicketUrl,
-		&i.Send24hNotification,
-		&i.Send3hNotification,
-		&i.CustomNotificationMessage,
+		&i.NotificationSchedules,
 	)
 	return i, err
 }

@@ -13,6 +13,7 @@ import (
 
 type Querier interface {
 	AdjustCustomerPoints(ctx context.Context, arg AdjustCustomerPointsParams) (Customer, error)
+	CancelPendingJobsByEventID(ctx context.Context, eventID nulls.NullUUID) error
 	CheckCheckinExistsToday(ctx context.Context, arg CheckCheckinExistsTodayParams) (int64, error)
 	ConsumeOTP(ctx context.Context, id uuid.UUID) error
 	CountCustomers(ctx context.Context) (int64, error)
@@ -49,10 +50,12 @@ type Querier interface {
 	GetCouponByToken(ctx context.Context, qrToken string) (Coupon, error)
 	GetCustomerByID(ctx context.Context, id uuid.UUID) (Customer, error)
 	GetCustomerByPhone(ctx context.Context, phone string) (Customer, error)
+	GetCustomersByIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GetCustomersByIDsRow, error)
+	GetCustomersWithActiveFCMToken(ctx context.Context) ([]GetCustomersWithActiveFCMTokenRow, error)
 	GetCustomersWithBirthdayToday(ctx context.Context) ([]GetCustomersWithBirthdayTodayRow, error)
 	GetEventByID(ctx context.Context, id uuid.UUID) (Event, error)
 	GetLatestOTP(ctx context.Context, arg GetLatestOTPParams) (OtpCode, error)
-	GetPendingNotificationJobs(ctx context.Context, arg GetPendingNotificationJobsParams) ([]GetPendingNotificationJobsRow, error)
+	GetPendingNotificationJobs(ctx context.Context, arg GetPendingNotificationJobsParams) ([]NotificationJob, error)
 	GetPublishedEventByID(ctx context.Context, id uuid.UUID) (Event, error)
 	GetPublishedEvents(ctx context.Context) ([]Event, error)
 	GetRefreshTokenByHashIncludingRevoked(ctx context.Context, tokenHash string) (RefreshToken, error)
@@ -71,10 +74,12 @@ type Querier interface {
 	ListCustomersByTier(ctx context.Context, arg ListCustomersByTierParams) ([]Customer, error)
 	ListCustomersNoTier(ctx context.Context, arg ListCustomersNoTierParams) ([]Customer, error)
 	ListTables(ctx context.Context) ([]Table, error)
+	PublishEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	RedeemCoupon(ctx context.Context, id uuid.UUID) (Coupon, error)
 	RevokeAllRefreshTokensForAdmin(ctx context.Context, adminID nulls.NullUUID) error
 	RevokeAllRefreshTokensForCustomer(ctx context.Context, customerID nulls.NullUUID) error
 	RotateRefreshToken(ctx context.Context, arg RotateRefreshTokenParams) (int64, error)
+	UnpublishEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	UpdateCustomer(ctx context.Context, arg UpdateCustomerParams) (Customer, error)
 	UpdateCustomerFCMToken(ctx context.Context, arg UpdateCustomerFCMTokenParams) error
 	UpdateCustomerTier(ctx context.Context, arg UpdateCustomerTierParams) error

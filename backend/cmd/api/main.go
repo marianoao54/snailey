@@ -49,7 +49,7 @@ func main() {
 	tiersHandler := tiers.NewHandler(queries)
 	txHandler := transactions.NewHandler(queries, tiersSvc)
 	settingsHandler := settings.NewHandler(queries)
-	eventsHandler := events.NewHandler(queries)
+	eventsHandler := events.NewHandler(queries, conn)
 	scannerHandler := scanner.NewHandler(queries, tokenSvc)
 	checkinsHandler := checkins.NewHandler(queries)
 	couponsHandler := coupons.NewHandler(queries, tokenSvc)

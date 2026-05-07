@@ -10,16 +10,28 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/sqlc-dev/pqtype"
 )
 
+const cancelPendingJobsByEventID = `-- name: CancelPendingJobsByEventID :exec
+UPDATE notification_jobs
+SET status = 'cancelled', updated_at = now()
+WHERE event_id = $1 AND status = 'pending'
+`
+
+func (q *Queries) CancelPendingJobsByEventID(ctx context.Context, eventID nulls.NullUUID) error {
+	_, err := q.db.ExecContext(ctx, cancelPendingJobsByEventID, eventID)
+	return err
+}
+
 const createNotificationJob = `-- name: CreateNotificationJob :one
 INSERT INTO notification_jobs (
-    id, customer_id, job_type, payload, scheduled_at
+    id, customer_id, job_type, payload, scheduled_at, event_id, target_type
 ) VALUES (
-    $1, $2, $3, $4, $5
-) RETURNING id, customer_id, job_type, payload, scheduled_at, status, error_message, created_at, updated_at
+    $1, $2, $3, $4, $5, $6, $7
+) RETURNING id, customer_id, job_type, payload, scheduled_at, status, error_message, created_at, updated_at, event_id, target_type
 `
 
 type CreateNotificationJobParams struct {
@@ -28,6 +40,8 @@ type CreateNotificationJobParams struct {
 	JobType     string                `json:"job_type"`
 	Payload     pqtype.NullRawMessage `json:"payload"`
 	ScheduledAt time.Time             `json:"scheduled_at"`
+	EventID     nulls.NullUUID        `json:"event_id"`
+	TargetType  string                `json:"target_type"`
 }
 
 func (q *Queries) CreateNotificationJob(ctx context.Context, arg CreateNotificationJobParams) (NotificationJob, error) {
@@ -37,6 +51,8 @@ func (q *Queries) CreateNotificationJob(ctx context.Context, arg CreateNotificat
 		arg.JobType,
 		arg.Payload,
 		arg.ScheduledAt,
+		arg.EventID,
+		arg.TargetType,
 	)
 	var i NotificationJob
 	err := row.Scan(
@@ -49,16 +65,98 @@ func (q *Queries) CreateNotificationJob(ctx context.Context, arg CreateNotificat
 		&i.ErrorMessage,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EventID,
+		&i.TargetType,
 	)
 	return i, err
 }
 
+const getCustomersByIDs = `-- name: GetCustomersByIDs :many
+SELECT id, fcm_token, first_name, last_name
+FROM customers
+WHERE id = ANY($1::uuid[])
+`
+
+type GetCustomersByIDsRow struct {
+	ID        uuid.UUID        `json:"id"`
+	FcmToken  nulls.NullString `json:"fcm_token"`
+	FirstName string           `json:"first_name"`
+	LastName  nulls.NullString `json:"last_name"`
+}
+
+func (q *Queries) GetCustomersByIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GetCustomersByIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getCustomersByIDs, pq.Array(dollar_1))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCustomersByIDsRow
+	for rows.Next() {
+		var i GetCustomersByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FcmToken,
+			&i.FirstName,
+			&i.LastName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getCustomersWithActiveFCMToken = `-- name: GetCustomersWithActiveFCMToken :many
+SELECT id, fcm_token, first_name, last_name
+FROM customers
+WHERE fcm_token IS NOT NULL AND fcm_token != ''
+`
+
+type GetCustomersWithActiveFCMTokenRow struct {
+	ID        uuid.UUID        `json:"id"`
+	FcmToken  nulls.NullString `json:"fcm_token"`
+	FirstName string           `json:"first_name"`
+	LastName  nulls.NullString `json:"last_name"`
+}
+
+func (q *Queries) GetCustomersWithActiveFCMToken(ctx context.Context) ([]GetCustomersWithActiveFCMTokenRow, error) {
+	rows, err := q.db.QueryContext(ctx, getCustomersWithActiveFCMToken)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCustomersWithActiveFCMTokenRow
+	for rows.Next() {
+		var i GetCustomersWithActiveFCMTokenRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FcmToken,
+			&i.FirstName,
+			&i.LastName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getPendingNotificationJobs = `-- name: GetPendingNotificationJobs :many
-SELECT nj.id, nj.customer_id, nj.job_type, nj.payload, nj.scheduled_at, nj.status, nj.error_message, nj.created_at, nj.updated_at, c.fcm_token, c.locale 
-FROM notification_jobs nj
-JOIN customers c ON nj.customer_id = c.id
-WHERE nj.status = 'pending' AND nj.scheduled_at <= $1
-ORDER BY nj.scheduled_at ASC
+SELECT id, customer_id, job_type, payload, scheduled_at, status, error_message, created_at, updated_at, event_id, target_type FROM notification_jobs
+WHERE status = 'pending' AND scheduled_at <= $1
+ORDER BY scheduled_at ASC
 LIMIT $2
 `
 
@@ -67,29 +165,15 @@ type GetPendingNotificationJobsParams struct {
 	Limit       int32     `json:"limit"`
 }
 
-type GetPendingNotificationJobsRow struct {
-	ID           uuid.UUID             `json:"id"`
-	CustomerID   nulls.NullUUID        `json:"customer_id"`
-	JobType      string                `json:"job_type"`
-	Payload      pqtype.NullRawMessage `json:"payload"`
-	ScheduledAt  time.Time             `json:"scheduled_at"`
-	Status       string                `json:"status"`
-	ErrorMessage nulls.NullString      `json:"error_message"`
-	CreatedAt    time.Time             `json:"created_at"`
-	UpdatedAt    time.Time             `json:"updated_at"`
-	FcmToken     nulls.NullString      `json:"fcm_token"`
-	Locale       string                `json:"locale"`
-}
-
-func (q *Queries) GetPendingNotificationJobs(ctx context.Context, arg GetPendingNotificationJobsParams) ([]GetPendingNotificationJobsRow, error) {
+func (q *Queries) GetPendingNotificationJobs(ctx context.Context, arg GetPendingNotificationJobsParams) ([]NotificationJob, error) {
 	rows, err := q.db.QueryContext(ctx, getPendingNotificationJobs, arg.ScheduledAt, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GetPendingNotificationJobsRow
+	var items []NotificationJob
 	for rows.Next() {
-		var i GetPendingNotificationJobsRow
+		var i NotificationJob
 		if err := rows.Scan(
 			&i.ID,
 			&i.CustomerID,
@@ -100,8 +184,8 @@ func (q *Queries) GetPendingNotificationJobs(ctx context.Context, arg GetPending
 			&i.ErrorMessage,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.FcmToken,
-			&i.Locale,
+			&i.EventID,
+			&i.TargetType,
 		); err != nil {
 			return nil, err
 		}

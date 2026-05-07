@@ -80,20 +80,18 @@ type Customer struct {
 }
 
 type Event struct {
-	ID                        uuid.UUID        `json:"id"`
-	Title                     string           `json:"title"`
-	Description               nulls.NullString `json:"description"`
-	StartsAt                  time.Time        `json:"starts_at"`
-	HeroImageUrl              nulls.NullString `json:"hero_image_url"`
-	CreatedAt                 time.Time        `json:"created_at"`
-	UpdatedAt                 time.Time        `json:"updated_at"`
-	IsPublished               bool             `json:"is_published"`
-	EndsAt                    nulls.NullTime   `json:"ends_at"`
-	Location                  string           `json:"location"`
-	TicketUrl                 nulls.NullString `json:"ticket_url"`
-	Send24hNotification       bool             `json:"send_24h_notification"`
-	Send3hNotification        bool             `json:"send_3h_notification"`
-	CustomNotificationMessage nulls.NullString `json:"custom_notification_message"`
+	ID                    uuid.UUID        `json:"id"`
+	Title                 string           `json:"title"`
+	Description           nulls.NullString `json:"description"`
+	StartsAt              time.Time        `json:"starts_at"`
+	HeroImageUrl          nulls.NullString `json:"hero_image_url"`
+	CreatedAt             time.Time        `json:"created_at"`
+	UpdatedAt             time.Time        `json:"updated_at"`
+	IsPublished           bool             `json:"is_published"`
+	EndsAt                nulls.NullTime   `json:"ends_at"`
+	Location              string           `json:"location"`
+	TicketUrl             nulls.NullString `json:"ticket_url"`
+	NotificationSchedules json.RawMessage  `json:"notification_schedules"`
 }
 
 type NotificationJob struct {
@@ -106,6 +104,8 @@ type NotificationJob struct {
 	ErrorMessage nulls.NullString      `json:"error_message"`
 	CreatedAt    time.Time             `json:"created_at"`
 	UpdatedAt    time.Time             `json:"updated_at"`
+	EventID      nulls.NullUUID        `json:"event_id"`
+	TargetType   string                `json:"target_type"`
 }
 
 type OtpCode struct {

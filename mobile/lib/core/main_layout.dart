@@ -22,7 +22,7 @@ class _MainLayoutState extends State<MainLayout> {
 
   @override
   void dispose() {
-    ScreenBrightness().resetScreenBrightness();
+    ScreenBrightness().resetApplicationScreenBrightness();
     super.dispose();
   }
 
@@ -30,9 +30,9 @@ class _MainLayoutState extends State<MainLayout> {
     setState(() => _currentIndex = index);
     try {
       if (index == 1) {
-        await ScreenBrightness().setScreenBrightness(1.0);
+        await ScreenBrightness().setApplicationScreenBrightness(1.0);
       } else {
-        await ScreenBrightness().resetScreenBrightness();
+        await ScreenBrightness().resetApplicationScreenBrightness();
       }
     } catch (e) {
       debugPrint('Failed to set screen brightness: $e');

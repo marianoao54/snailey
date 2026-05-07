@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	firebase "firebase.google.com/go/v4"
@@ -17,8 +16,9 @@ import (
 )
 
 type Service struct {
-	queries *db.Queries
-	fcm     *messaging.Client
+	queries  *db.Queries
+	fcm      *messaging.Client
+	Settings *SettingsCache
 }
 
 func NewService(ctx context.Context, q *db.Queries, credentialsJSONPath string) (*Service, error) {
@@ -42,9 +42,15 @@ func NewService(ctx context.Context, q *db.Queries, credentialsJSONPath string) 
 		}
 	}
 
+	cache := NewSettingsCache(q, 60*time.Second)
+	if err := cache.Init(ctx); err != nil {
+		log.Warn().Err(err).Msg("settings cache initial load failed, will retry on first access")
+	}
+
 	return &Service{
-		queries: q,
-		fcm:     fcmClient,
+		queries:  q,
+		fcm:      fcmClient,
+		Settings: cache,
 	}, nil
 }
 
@@ -141,18 +147,36 @@ func (s *Service) processSpecificCustomerJob(ctx context.Context, job db.Notific
 		return fmt.Errorf("no fcm token for customer %s", customer.ID)
 	}
 
-	title, body := s.buildSpecificCustomerNotification(job)
+	title, body := s.buildSpecificCustomerNotification(ctx, job, customersByID)
 	return s.sendPush(ctx, customer.FcmToken.String, title, body)
 }
 
-func (s *Service) buildSpecificCustomerNotification(job db.NotificationJob) (string, string) {
+func (s *Service) buildSpecificCustomerNotification(ctx context.Context, job db.NotificationJob, customersByID map[uuid.UUID]db.GetCustomersByIDsRow) (string, string) {
 	switch job.JobType {
-	case "event_24h":
-		return "¡Evento mañana!", "No te olvides, te esperamos."
-	case "event_3h":
-		return "¡El evento es en 3 horas!", "¡Preparate!"
 	case "birthday":
-		return "¡Feliz Cumpleaños!", "Acercate a la barra a canjear tu regalo."
+		title := "¡Feliz Cumpleaños!"
+		// Get template and config from cache
+		tpl := stripJSONQuotes(s.Settings.Get(ctx, "template_birthday_coupon"))
+		if tpl == "" {
+			tpl = "¡Feliz cumpleaños, {first_name}! Te regalamos {coupon_value}. Válido por {validity_days} días."
+		}
+		couponValue := s.Settings.GetInt(ctx, "birthday_coupon_value", 5000)
+		validityDays := s.Settings.GetInt(ctx, "birthday_coupon_validity_days", 15)
+
+		// Get customer first name if available
+		firstName := ""
+		if job.CustomerID.Valid {
+			if c, ok := customersByID[job.CustomerID.UUID]; ok {
+				firstName = c.FirstName
+			}
+		}
+
+		body := RenderTemplate(tpl, TemplateContext{
+			FirstName:    firstName,
+			CouponValue:  couponValue,
+			ValidityDays: validityDays,
+		})
+		return title, body
 	default:
 		return "Snailey Walker", "Tenés una notificación nueva."
 	}
@@ -169,7 +193,7 @@ func (s *Service) processBroadcastJob(ctx context.Context, job db.NotificationJo
 	}
 
 	title := "Snailey Walker"
-	body := BuildNotificationBody(payload)
+	body := s.BuildNotificationBody(ctx, payload)
 
 	// Fan-out: get all customers with active FCM token
 	customers, err := s.queries.GetCustomersWithActiveFCMToken(ctx)
@@ -212,27 +236,44 @@ func (s *Service) processBroadcastJob(ctx context.Context, job db.NotificationJo
 	return nil
 }
 
-// BuildNotificationBody constructs the push body from an event notification payload,
-// applying placeholder replacement for {title} and {location}.
-func BuildNotificationBody(p EventNotificationPayload) string {
+// BuildNotificationBody constructs the push body from an event notification payload.
+// Uses custom_message from the event if present, otherwise reads template from settings cache.
+func (s *Service) BuildNotificationBody(ctx context.Context, p EventNotificationPayload) string {
+	// Parse event starts_at for {date} and {time} placeholders
+	eventStartsAt, _ := time.Parse(time.RFC3339, p.EventStartsAt)
+
 	if p.CustomMessage != "" {
-		body := p.CustomMessage
-		body = strings.ReplaceAll(body, "{title}", p.EventTitle)
-		location := p.EventLocation
-		if location == "" {
-			location = "Snailey Walker"
-		}
-		body = strings.ReplaceAll(body, "{location}", location)
-		return body
+		return RenderTemplate(p.CustomMessage, TemplateContext{
+			Title:         p.EventTitle,
+			Location:      p.EventLocation,
+			EventStartsAt: eventStartsAt,
+		})
 	}
 
-	// Default template (TD-007 will make this configurable from settings)
-	if p.HoursBefore >= 24 {
-		return fmt.Sprintf("Mañana: %s", p.EventTitle)
-	} else if p.HoursBefore >= 3 {
-		return fmt.Sprintf("En %dhs: %s", p.HoursBefore, p.EventTitle)
+	// Select template by hours_before range
+	var templateKey string
+	switch {
+	case p.HoursBefore >= 24:
+		templateKey = "template_event_far"
+	case p.HoursBefore >= 3:
+		templateKey = "template_event_near"
+	case p.HoursBefore >= 1:
+		templateKey = "template_event_imminent"
+	default:
+		templateKey = "template_event_starting"
 	}
-	return fmt.Sprintf("¡Empieza pronto! %s", p.EventTitle)
+
+	tpl := stripJSONQuotes(s.Settings.Get(ctx, templateKey))
+	if tpl == "" {
+		// Fallback if setting not seeded
+		tpl = "Snailey Walker: {title}"
+	}
+
+	return RenderTemplate(tpl, TemplateContext{
+		Title:         p.EventTitle,
+		Location:      p.EventLocation,
+		EventStartsAt: eventStartsAt,
+	})
 }
 
 func (s *Service) sendPush(ctx context.Context, token, title, body string) error {

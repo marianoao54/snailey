@@ -69,7 +69,7 @@ func main() {
 		if now.Hour() == 9 && (lastBirthdayRun.IsZero() || lastBirthdayRun.Day() != now.Day()) {
 			log.Info().Msg("Running daily birthday cron job")
 			ctxBg, cancelBg := context.WithTimeout(context.Background(), 2*time.Minute)
-			processBirthdays(ctxBg, queries)
+			processBirthdays(ctxBg, queries, notifService)
 			cancelBg()
 			lastBirthdayRun = now
 		}
@@ -96,12 +96,21 @@ func main() {
 	}
 }
 
-func processBirthdays(ctx context.Context, q *db.Queries) {
+func processBirthdays(ctx context.Context, q *db.Queries, notifService *notifications.Service) {
 	customers, err := q.GetCustomersWithBirthdayToday(ctx)
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to fetch customers with birthday today")
 		return
 	}
+
+	// Read birthday config from settings cache
+	validityDays := notifService.Settings.GetInt(ctx, "birthday_coupon_validity_days", 15)
+	couponValue := notifService.Settings.GetInt(ctx, "birthday_coupon_value", 5000)
+
+	log.Info().
+		Int("validity_days", validityDays).
+		Int("coupon_value", couponValue).
+		Msg("Birthday config loaded from settings")
 
 	for _, c := range customers {
 		// Create birthday coupon
@@ -113,18 +122,21 @@ func processBirthdays(ctx context.Context, q *db.Queries) {
 			RewardType: "birthday",
 			QrToken:    qrToken,
 			Status:     "active",
-			ExpiresAt:  time.Now().Add(15 * 24 * time.Hour), // Valid for 15 days
+			ExpiresAt:  time.Now().Add(time.Duration(validityDays) * 24 * time.Hour),
 		})
 		if err != nil {
 			log.Error().Err(err).Str("customer_id", c.ID.String()).Msg("Failed to issue birthday coupon")
 			continue
 		}
 
-		// Queue notification
+		// Queue notification with birthday context
 		jobID, _ := github_uuid.NewV7()
-		payloadJSON, _ := encoding_json.Marshal(map[string]string{
-			"coupon_id":   couponID.String(),
-			"reward_type": "birthday",
+		payloadJSON, _ := encoding_json.Marshal(map[string]interface{}{
+			"coupon_id":      couponID.String(),
+			"reward_type":    "birthday",
+			"coupon_value":   couponValue,
+			"validity_days":  validityDays,
+			"first_name":     c.FirstName,
 		})
 		_, _ = q.CreateNotificationJob(ctx, db.CreateNotificationJobParams{
 			ID:          jobID,

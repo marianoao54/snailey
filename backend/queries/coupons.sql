@@ -20,7 +20,7 @@ WHERE id = $1 AND status = 'active' AND expires_at > now()
 RETURNING *;
 
 -- name: GetCustomersWithBirthdayToday :many
-SELECT id, fcm_token FROM customers
+SELECT id, fcm_token, first_name FROM customers
 WHERE EXTRACT(MONTH FROM birthday) = EXTRACT(MONTH FROM now())
   AND EXTRACT(DAY FROM birthday) = EXTRACT(DAY FROM now());
 

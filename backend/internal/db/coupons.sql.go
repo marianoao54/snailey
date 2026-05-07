@@ -74,14 +74,15 @@ func (q *Queries) GetCouponByToken(ctx context.Context, qrToken string) (Coupon,
 }
 
 const getCustomersWithBirthdayToday = `-- name: GetCustomersWithBirthdayToday :many
-SELECT id, fcm_token FROM customers
+SELECT id, fcm_token, first_name FROM customers
 WHERE EXTRACT(MONTH FROM birthday) = EXTRACT(MONTH FROM now())
   AND EXTRACT(DAY FROM birthday) = EXTRACT(DAY FROM now())
 `
 
 type GetCustomersWithBirthdayTodayRow struct {
-	ID       uuid.UUID        `json:"id"`
-	FcmToken nulls.NullString `json:"fcm_token"`
+	ID        uuid.UUID        `json:"id"`
+	FcmToken  nulls.NullString `json:"fcm_token"`
+	FirstName string           `json:"first_name"`
 }
 
 func (q *Queries) GetCustomersWithBirthdayToday(ctx context.Context) ([]GetCustomersWithBirthdayTodayRow, error) {
@@ -93,7 +94,7 @@ func (q *Queries) GetCustomersWithBirthdayToday(ctx context.Context) ([]GetCusto
 	var items []GetCustomersWithBirthdayTodayRow
 	for rows.Next() {
 		var i GetCustomersWithBirthdayTodayRow
-		if err := rows.Scan(&i.ID, &i.FcmToken); err != nil {
+		if err := rows.Scan(&i.ID, &i.FcmToken, &i.FirstName); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

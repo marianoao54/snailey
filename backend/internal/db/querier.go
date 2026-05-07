@@ -81,6 +81,7 @@ type Querier interface {
 	RevokeAllRefreshTokensForAdmin(ctx context.Context, adminID nulls.NullUUID) error
 	RevokeAllRefreshTokensForCustomer(ctx context.Context, customerID nulls.NullUUID) error
 	RotateRefreshToken(ctx context.Context, arg RotateRefreshTokenParams) (int64, error)
+	SeedSetting(ctx context.Context, arg SeedSettingParams) error
 	UnpublishEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	UpdateCustomer(ctx context.Context, arg UpdateCustomerParams) (Customer, error)
 	UpdateCustomerFCMToken(ctx context.Context, arg UpdateCustomerFCMTokenParams) error

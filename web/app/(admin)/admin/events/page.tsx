@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import PublishButton from "@/components/admin/publish-button";
+import { EventRowsClient } from "./event-rows-client";
 
 async function getEvents(token: string) {
   const apiUrl = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
@@ -40,21 +41,7 @@ export default async function EventsPage() {
               <th className="p-4 text-xs font-semibold uppercase tracking-wider">Estado</th>
             </tr>
           </thead>
-          <tbody>
-            {events.map((e: any) => (
-              <tr key={e.id} className="border-t border-[var(--border)] hover:bg-[var(--paper-hover)] transition-colors">
-                <td className="p-4 text-sm">{new Date(e.starts_at).toLocaleString()}</td>
-                <td className="p-4 font-medium">{e.title}</td>
-                <td className="p-4 text-sm text-[var(--text-muted)]">{e.location || 'Snailey Walker'}</td>
-                <td className="p-4">
-                  <PublishButton eventId={e.id} isPublished={e.is_published} token={session.accessToken} />
-                </td>
-              </tr>
-            ))}
-            {events.length === 0 && (
-              <tr><td colSpan={4} className="p-8 text-center text-[var(--text-muted)]">No hay eventos creados.</td></tr>
-            )}
-          </tbody>
+          <EventRowsClient events={events} token={session.accessToken} />
         </table>
       </div>
     </div>

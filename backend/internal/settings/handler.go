@@ -8,6 +8,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/auth"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/db"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/httperr"
+	"github.com/marianop/snailey-walker-rewards/backend/internal/notifications"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 )
 
@@ -51,6 +52,30 @@ func (h *Handler) UpdateSetting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Validate template placeholders if this is a template setting
+	if isTemplateSetting(payload.Key) {
+		// value_json is stored as JSONB — for string values it's a quoted JSON string
+		// Strip the outer quotes to get the raw template text for validation
+		rawTemplate := payload.ValueJSON
+		if len(rawTemplate) >= 2 && rawTemplate[0] == '"' && rawTemplate[len(rawTemplate)-1] == '"' {
+			// Unquote the JSON string
+			var unquoted string
+			if err := json.Unmarshal([]byte(rawTemplate), &unquoted); err == nil {
+				rawTemplate = unquoted
+			}
+		}
+
+		if len(rawTemplate) > 200 {
+			httperr.RespondError(w, nil, "VALIDATION_FAILED", "El template no puede superar 200 caracteres", http.StatusBadRequest)
+			return
+		}
+
+		if err := notifications.ValidateTemplatePlaceholders(payload.Key, rawTemplate); err != nil {
+			httperr.RespondError(w, nil, "VALIDATION_FAILED", err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+
 	adminID := nulls.NewNullUUID(*adminClaims.AdminID)
 
 	val := []byte(payload.ValueJSON)
@@ -66,4 +91,21 @@ func (h *Handler) UpdateSetting(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httperr.RespondJSON(w, http.StatusOK, setting)
+}
+
+// isTemplateSetting returns true if the key is a notification template setting.
+func isTemplateSetting(key string) bool {
+	templateKeys := []string{
+		"template_event_far",
+		"template_event_near",
+		"template_event_imminent",
+		"template_event_starting",
+		"template_birthday_coupon",
+	}
+	for _, k := range templateKeys {
+		if key == k {
+			return true
+		}
+	}
+	return false
 }

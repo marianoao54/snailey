@@ -3,8 +3,11 @@ package auth
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/mail"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,6 +18,7 @@ import (
 	"github.com/marianop/snailey-walker-rewards/backend/internal/notifications"
 	"github.com/marianop/snailey-walker-rewards/backend/internal/nulls"
 	"github.com/rs/zerolog/log"
+	"github.com/sqlc-dev/pqtype"
 )
 
 type Handler struct {
@@ -58,6 +62,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		r.Group(func(r chi.Router) {
 			r.Use(RequireCustomer)
 			r.Get("/me", h.Me)
+			r.Patch("/me", h.UpdateMe)
 			r.Put("/me/fcm", h.UpdateFCM)
 			r.Get("/qr", h.GenerateQR)
 		})
@@ -410,6 +415,156 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httperr.RespondJSON(w, http.StatusOK, cust)
+}
+
+// UpdateMePayload contains the editable profile fields.
+// All fields are pointers so we can distinguish "not sent" (nil) from "sent as empty".
+type UpdateMePayload struct {
+	FirstName *string `json:"first_name,omitempty"`
+	LastName  *string `json:"last_name,omitempty"`
+	Email     *string `json:"email,omitempty"`
+	Birthday  *string `json:"birthday,omitempty"`
+}
+
+// UpdateMeResponse is the filtered response for PATCH /me — only editable fields + metadata.
+type UpdateMeResponse struct {
+	ID        uuid.UUID      `json:"id"`
+	Phone     string         `json:"phone"`
+	FirstName string         `json:"first_name"`
+	LastName  nulls.NullString `json:"last_name"`
+	Email     nulls.NullString `json:"email"`
+	Birthday  nulls.NullTime `json:"birthday"`
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
+}
+
+func (h *Handler) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	claims := r.Context().Value(ClaimsContextKey).(*CustomClaims)
+
+	var payload UpdateMePayload
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		httperr.RespondError(w, err, "BAD_REQUEST", "Invalid body", http.StatusBadRequest)
+		return
+	}
+
+	// Track which fields are being changed
+	var fieldsChanged []string
+	params := db.UpdateCustomerProfileParams{ID: *claims.CustomerID}
+
+	if payload.FirstName != nil {
+		name := strings.TrimSpace(*payload.FirstName)
+		if len(name) == 0 || len(name) > 100 {
+			httperr.RespondError(w, nil, "VALIDATION_ERROR", "Nombre debe tener entre 1 y 100 caracteres", http.StatusBadRequest)
+			return
+		}
+		params.FirstName = nulls.NewNullStringValid(name)
+		fieldsChanged = append(fieldsChanged, "first_name")
+	}
+
+	if payload.LastName != nil {
+		name := strings.TrimSpace(*payload.LastName)
+		if len(name) == 0 || len(name) > 100 {
+			httperr.RespondError(w, nil, "VALIDATION_ERROR", "Apellido debe tener entre 1 y 100 caracteres", http.StatusBadRequest)
+			return
+		}
+		params.LastName = nulls.NewNullStringValid(name)
+		fieldsChanged = append(fieldsChanged, "last_name")
+	}
+
+	if payload.Email != nil {
+		email := strings.TrimSpace(*payload.Email)
+		if email != "" {
+			if _, err := mail.ParseAddress(email); err != nil {
+				httperr.RespondError(w, nil, "VALIDATION_ERROR", "Email no tiene un formato válido", http.StatusBadRequest)
+				return
+			}
+		}
+		params.Email = nulls.NewNullString(email)
+		fieldsChanged = append(fieldsChanged, "email")
+	}
+
+	if payload.Birthday != nil {
+		bday := strings.TrimSpace(*payload.Birthday)
+		parsed, err := time.Parse("2006-01-02", bday)
+		if err != nil {
+			httperr.RespondError(w, nil, "VALIDATION_ERROR", "Birthday debe tener formato YYYY-MM-DD", http.StatusBadRequest)
+			return
+		}
+		age := calculateAge(parsed)
+		if age < 18 {
+			httperr.RespondError(w, nil, "VALIDATION_ERROR", "Birthday debe corresponder a una edad mínima de 18 años", http.StatusBadRequest)
+			return
+		}
+		if age > 100 {
+			httperr.RespondError(w, nil, "VALIDATION_ERROR", "Birthday debe corresponder a una edad entre 18 y 100 años", http.StatusBadRequest)
+			return
+		}
+		params.Birthday = nulls.NewNullTime(parsed)
+		fieldsChanged = append(fieldsChanged, "birthday")
+	}
+
+	if len(fieldsChanged) == 0 {
+		// Nothing to update — return current profile
+		cust, err := h.queries.GetCustomerByID(r.Context(), *claims.CustomerID)
+		if err != nil {
+			httperr.RespondError(w, err, "NOT_FOUND", "Customer not found", http.StatusNotFound)
+			return
+		}
+		httperr.RespondJSON(w, http.StatusOK, toUpdateMeResponse(cust))
+		return
+	}
+
+	updated, err := h.queries.UpdateCustomerProfile(r.Context(), params)
+	if err != nil {
+		httperr.RespondError(w, err, "INTERNAL_ERROR", "Error al actualizar perfil", http.StatusInternalServerError)
+		return
+	}
+
+	// Audit log
+	metadata := fmt.Sprintf(`{"fields_changed":[%s]}`, joinQuoted(fieldsChanged))
+	auditID, _ := uuid.NewV7()
+	_, _ = h.queries.CreateAuditLog(r.Context(), db.CreateAuditLogParams{
+		ID:         auditID,
+		AdminID:    nulls.NullUUID{}, // customer self-edit, no admin
+		Action:     "customer.profile_updated",
+		EntityType: "customer",
+		EntityID:   *claims.CustomerID,
+		AfterJson:  pqtype.NullRawMessage{RawMessage: json.RawMessage(metadata), Valid: true},
+	})
+
+	httperr.RespondJSON(w, http.StatusOK, toUpdateMeResponse(updated))
+}
+
+func toUpdateMeResponse(c db.Customer) UpdateMeResponse {
+	return UpdateMeResponse{
+		ID:        c.ID,
+		Phone:     c.Phone,
+		FirstName: c.FirstName,
+		LastName:  c.LastName,
+		Email:     c.Email,
+		Birthday:  c.Birthday,
+		CreatedAt: c.CreatedAt,
+		UpdatedAt: c.UpdatedAt,
+	}
+}
+
+// calculateAge returns the full years between a birthdate and today.
+func calculateAge(birthday time.Time) int {
+	now := time.Now()
+	years := now.Year() - birthday.Year()
+	if now.YearDay() < birthday.YearDay() {
+		years--
+	}
+	return years
+}
+
+// joinQuoted joins strings as quoted JSON array elements: ["a","b"].
+func joinQuoted(ss []string) string {
+	parts := make([]string, len(ss))
+	for i, s := range ss {
+		parts[i] = `"` + s + `"`
+	}
+	return strings.Join(parts, ",")
 }
 
 func (h *Handler) JWKS(w http.ResponseWriter, r *http.Request) {

@@ -387,3 +387,51 @@ func (q *Queries) UpdateCustomerFCMToken(ctx context.Context, arg UpdateCustomer
 	_, err := q.db.ExecContext(ctx, updateCustomerFCMToken, arg.ID, arg.FcmToken)
 	return err
 }
+
+const updateCustomerProfile = `-- name: UpdateCustomerProfile :one
+UPDATE customers
+SET first_name = COALESCE($2, first_name),
+    last_name = COALESCE($3, last_name),
+    email = COALESCE($4, email),
+    birthday = COALESCE($5, birthday),
+    updated_at = now()
+WHERE id = $1
+RETURNING id, phone, email, first_name, last_name, birthday, current_points, lifetime_points, visit_count, fcm_token, locale, created_at, updated_at, last_visit_at, tier_id
+`
+
+type UpdateCustomerProfileParams struct {
+	ID        uuid.UUID        `json:"id"`
+	FirstName nulls.NullString `json:"first_name"`
+	LastName  nulls.NullString `json:"last_name"`
+	Email     nulls.NullString `json:"email"`
+	Birthday  nulls.NullTime   `json:"birthday"`
+}
+
+func (q *Queries) UpdateCustomerProfile(ctx context.Context, arg UpdateCustomerProfileParams) (Customer, error) {
+	row := q.db.QueryRowContext(ctx, updateCustomerProfile,
+		arg.ID,
+		arg.FirstName,
+		arg.LastName,
+		arg.Email,
+		arg.Birthday,
+	)
+	var i Customer
+	err := row.Scan(
+		&i.ID,
+		&i.Phone,
+		&i.Email,
+		&i.FirstName,
+		&i.LastName,
+		&i.Birthday,
+		&i.CurrentPoints,
+		&i.LifetimePoints,
+		&i.VisitCount,
+		&i.FcmToken,
+		&i.Locale,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastVisitAt,
+		&i.TierID,
+	)
+	return i, err
+}

@@ -85,6 +85,7 @@ type Querier interface {
 	UnpublishEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	UpdateCustomer(ctx context.Context, arg UpdateCustomerParams) (Customer, error)
 	UpdateCustomerFCMToken(ctx context.Context, arg UpdateCustomerFCMTokenParams) error
+	UpdateCustomerProfile(ctx context.Context, arg UpdateCustomerProfileParams) (Customer, error)
 	UpdateCustomerTier(ctx context.Context, arg UpdateCustomerTierParams) error
 	UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event, error)
 	UpdateNotificationJobStatus(ctx context.Context, arg UpdateNotificationJobStatusParams) error

@@ -14,6 +14,16 @@ INSERT INTO customers (
 )
 RETURNING *;
 
+-- name: UpdateCustomerProfile :one
+UPDATE customers
+SET first_name = COALESCE(sqlc.narg('first_name'), first_name),
+    last_name = COALESCE(sqlc.narg('last_name'), last_name),
+    email = COALESCE(sqlc.narg('email'), email),
+    birthday = COALESCE(sqlc.narg('birthday'), birthday),
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
 -- name: UpdateCustomer :one
 UPDATE customers
 SET first_name = COALESCE($2, first_name),

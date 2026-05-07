@@ -14,3 +14,8 @@ SET value_json = EXCLUDED.value_json,
     updated_by_admin_id = EXCLUDED.updated_by_admin_id,
     updated_at = now()
 RETURNING *;
+
+-- name: SeedSetting :exec
+INSERT INTO settings (key, value_json)
+VALUES ($1, $2)
+ON CONFLICT (key) DO NOTHING;

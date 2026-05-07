@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log"
 	"os"
 
@@ -26,7 +27,7 @@ func main() {
 	queries := db.New(conn)
 	ctx := context.Background()
 
-	// Add default setting
+	// Add default setting (legacy — uses UpsertSetting so it always overwrites)
 	adminId := nulls.NullUUID{Valid: false}
 	_, err = queries.UpsertSetting(ctx, db.UpsertSettingParams{
 		Key:              "points_per_ars",
@@ -38,6 +39,32 @@ func main() {
 	} else {
 		log.Println("Seeded settings")
 	}
+
+	// Seed notification templates and birthday config (ON CONFLICT DO NOTHING — won't overwrite admin customizations)
+	seedSettings := map[string]interface{}{
+		"template_event_far":       "Mañana en Snailey Walker: {title}",
+		"template_event_near":      "Hoy: {title} a las {time}",
+		"template_event_imminent":  "En unas horas: {title}",
+		"template_event_starting":  "¡Empieza pronto! {title}",
+		"template_birthday_coupon": "¡Feliz cumpleaños, {first_name}! Te regalamos {coupon_value}. Válido por {validity_days}.",
+
+		"birthday_coupon_validity_days": 15,
+		"birthday_coupon_value":         5000,
+	}
+
+	seededCount := 0
+	for key, value := range seedSettings {
+		valJSON, _ := json.Marshal(value)
+		if err := queries.SeedSetting(ctx, db.SeedSettingParams{
+			Key:       key,
+			ValueJson: valJSON,
+		}); err != nil {
+			log.Printf("Failed to seed setting %s: %v", key, err)
+		} else {
+			seededCount++
+		}
+	}
+	log.Printf("Seeded %d notification/birthday settings (skipped existing)", seededCount)
 
 	baseURL := os.Getenv("PUBLIC_WEB_URL")
 	if baseURL == "" {

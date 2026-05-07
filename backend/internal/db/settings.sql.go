@@ -62,6 +62,22 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (Setting, error) {
 	return i, err
 }
 
+const seedSetting = `-- name: SeedSetting :exec
+INSERT INTO settings (key, value_json)
+VALUES ($1, $2)
+ON CONFLICT (key) DO NOTHING
+`
+
+type SeedSettingParams struct {
+	Key       string          `json:"key"`
+	ValueJson json.RawMessage `json:"value_json"`
+}
+
+func (q *Queries) SeedSetting(ctx context.Context, arg SeedSettingParams) error {
+	_, err := q.db.ExecContext(ctx, seedSetting, arg.Key, arg.ValueJson)
+	return err
+}
+
 const upsertSetting = `-- name: UpsertSetting :one
 INSERT INTO settings (key, value_json, updated_by_admin_id)
 VALUES ($1, $2, $3)
